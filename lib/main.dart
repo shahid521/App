@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'models.dart';
 import 'sample_data.dart';
+import 'services/firebase_backend.dart';
 import 'screens/admin_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/profile_screen.dart';
@@ -23,6 +24,13 @@ class KankorApp extends StatefulWidget {
 class _KankorAppState extends State<KankorApp> {
   int _selectedTab = 0;
   final Map<String, List<QuizQuestion>> _questions = createSampleQuestions();
+  final FirebaseBackend _backend = FirebaseBackend();
+
+  @override
+  void dispose() {
+    _backend.dispose();
+    super.dispose();
+  }
 
   void _updateQuestions(String subject, List<QuizQuestion> questions) {
     setState(() => _questions[subject] = List.of(questions));
@@ -30,33 +38,39 @@ class _KankorAppState extends State<KankorApp> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(
-        questions: _questions,
-        onOpenAdmin: () => setState(() => _selectedTab = 3),
-      ),
-      const RanksScreen(),
-      const ProfileScreen(),
-      AdminScreen(
-        questionsBySubject: _questions,
-        onQuestionsChanged: _updateQuestions,
-      ),
-    ];
-
     return MaterialApp(
       title: 'Kankor Pro',
       debugShowCheckedModeBanner: false,
       theme: buildKankorTheme(),
-      home: Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: IndexedStack(index: _selectedTab, children: pages),
-        ),
-        bottomNavigationBar: AppNavigationBar(
-          selectedIndex: _selectedTab,
-          onDestinationSelected: (index) =>
-              setState(() => _selectedTab = index),
-        ),
+      home: AnimatedBuilder(
+        animation: _backend,
+        builder: (context, _) {
+          final pages = [
+            HomeScreen(
+              questions: _questions,
+              backend: _backend,
+              onOpenAdmin: () => setState(() => _selectedTab = 3),
+            ),
+            RanksScreen(backend: _backend),
+            ProfileScreen(backend: _backend),
+            AdminScreen(
+              questionsBySubject: _questions,
+              backend: _backend,
+              onQuestionsChanged: _updateQuestions,
+            ),
+          ];
+          return Scaffold(
+            body: SafeArea(
+              bottom: false,
+              child: IndexedStack(index: _selectedTab, children: pages),
+            ),
+            bottomNavigationBar: AppNavigationBar(
+              selectedIndex: _selectedTab,
+              onDestinationSelected: (index) =>
+                  setState(() => _selectedTab = index),
+            ),
+          );
+        },
       ),
     );
   }

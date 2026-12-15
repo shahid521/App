@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../sample_data.dart';
+import '../services/firebase_backend.dart';
 import '../theme.dart';
 import '../widgets/ui_helpers.dart';
 import 'quiz_screen.dart';
@@ -9,16 +10,31 @@ import 'quiz_screen.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     required this.questions,
+    required this.backend,
     required this.onOpenAdmin,
     super.key,
   });
 
   final Map<String, List<QuizQuestion>> questions;
+  final FirebaseBackend backend;
   final VoidCallback onOpenAdmin;
 
-  void _openQuiz(BuildContext context, StudySubject subject) {
-    final subjectQuestions =
-        questions[subject.name] ?? const <QuizQuestion>[];
+  Future<void> _openQuiz(BuildContext context, StudySubject subject) async {
+    List<QuizQuestion> subjectQuestions;
+    if (backend.isConfigured) {
+      try {
+        subjectQuestions = await backend.listQuestions(subject.name);
+      } on FirebaseBackendException catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+        }
+        return;
+      }
+    } else {
+      subjectQuestions = questions[subject.name] ?? const <QuizQuestion>[];
+    }
+    if (!context.mounted) return;
     if (subjectQuestions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('No questions added for ${subject.name} yet.')),
@@ -30,6 +46,21 @@ class HomeScreen extends StatelessWidget {
         builder: (_) => QuizScreen(
           subject: subject,
           questions: subjectQuestions,
+          onCompleted: (correct, total) async {
+            if (!backend.isConfigured) return;
+            if (!backend.isSignedIn) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                    content: Text('Sign in from Profile to save your score.')),
+              );
+              return;
+            }
+            await backend.saveQuizResult(
+              subject: subject.name,
+              correct: correct,
+              total: total,
+            );
+          },
         ),
       ),
     );

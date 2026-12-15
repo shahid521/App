@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../sample_data.dart';
+import '../services/firebase_backend.dart';
 import '../theme.dart';
 import '../widgets/ui_helpers.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({
     required this.questionsBySubject,
+    required this.backend,
     required this.onQuestionsChanged,
     super.key,
   });
 
   final Map<String, List<QuizQuestion>> questionsBySubject;
+  final FirebaseBackend backend;
   final void Function(String subject, List<QuizQuestion> questions)
       onQuestionsChanged;
 
@@ -22,9 +25,37 @@ class AdminScreen extends StatefulWidget {
 
 class _AdminScreenState extends State<AdminScreen> {
   String _selectedSubject = studySubjects.first.name;
+  bool _loading = false;
 
   List<QuizQuestion> get _questions =>
       widget.questionsBySubject[_selectedSubject] ?? const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadQuestions();
+  }
+
+  Future<void> _loadQuestions() async {
+    if (!widget.backend.isConfigured) return;
+    final subject = _selectedSubject;
+    setState(() => _loading = true);
+    try {
+      final questions = await widget.backend.listQuestions(subject);
+      if (mounted && subject == _selectedSubject) {
+        widget.onQuestionsChanged(subject, questions);
+      }
+    } on FirebaseBackendException catch (error) {
+      if (mounted && subject == _selectedSubject) {
+        widget.onQuestionsChanged(subject, const []);
+        _showMessage(error.message);
+      }
+    } finally {
+      if (mounted && subject == _selectedSubject) {
+        setState(() => _loading = false);
+      }
+    }
+  }
 
   Future<void> _editQuestion({QuizQuestion? question, int? index}) async {
     final result = await showDialog<QuizQuestion>(
@@ -33,11 +64,21 @@ class _AdminScreenState extends State<AdminScreen> {
     );
     if (result == null || !mounted) return;
 
+    var saved = result;
+    if (widget.backend.isConfigured) {
+      try {
+        saved = await widget.backend.saveQuestion(_selectedSubject, result);
+      } on FirebaseBackendException catch (error) {
+        _showMessage(error.message);
+        return;
+      }
+    }
+    if (!mounted) return;
     final updated = List<QuizQuestion>.of(_questions);
     if (index == null) {
-      updated.insert(0, result);
+      updated.insert(0, saved);
     } else {
-      updated[index] = result;
+      updated[index] = saved;
     }
     widget.onQuestionsChanged(_selectedSubject, updated);
   }
@@ -47,7 +88,11 @@ class _AdminScreenState extends State<AdminScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete question?'),
-        content: const Text('This removes the question from this local preview.'),
+        content: Text(
+          widget.backend.isConfigured
+              ? 'This permanently removes the question from Firebase.'
+              : 'This removes the question from this local preview.',
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -61,8 +106,27 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
     );
     if (shouldDelete != true || !mounted) return;
+    final question = _questions[index];
+    if (widget.backend.isConfigured) {
+      if (question.id == null) {
+        _showMessage('This question is missing its Firebase document ID.');
+        return;
+      }
+      try {
+        await widget.backend.deleteQuestion(question.id!);
+      } on FirebaseBackendException catch (error) {
+        _showMessage(error.message);
+        return;
+      }
+    }
+    if (!mounted) return;
     final updated = List<QuizQuestion>.of(_questions)..removeAt(index);
     widget.onQuestionsChanged(_selectedSubject, updated);
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -100,8 +164,10 @@ class _AdminScreenState extends State<AdminScreen> {
               final selected = subject.name == _selectedSubject;
               return ChoiceChip(
                 selected: selected,
-                onSelected: (_) =>
-                    setState(() => _selectedSubject = subject.name),
+                onSelected: (_) {
+                  setState(() => _selectedSubject = subject.name);
+                  _loadQuestions();
+                },
                 avatar: Icon(subject.icon,
                     color: selected ? Colors.white : subject.color, size: 17),
                 label: Text(subject.name),
@@ -120,6 +186,7 @@ class _AdminScreenState extends State<AdminScreen> {
           ),
         ),
         const SizedBox(height: 22),
+        if (_loading) const LinearProgressIndicator(color: violet),
         Row(
           children: [
             Expanded(
@@ -181,8 +248,10 @@ class _AdminScreenState extends State<AdminScreen> {
             );
           }),
         const SizedBox(height: 10),
-        const Text(
-          'Changes are temporary in this preview and will reset when the app restarts.',
+        Text(
+          widget.backend.isConfigured
+              ? 'Questions sync with Firebase. Admin write access is controlled by Firestore rules.'
+              : 'Demo questions are temporary and reset when the app restarts.',
           textAlign: TextAlign.center,
           style: TextStyle(color: muted, fontSize: 11),
         ),
@@ -335,6 +404,7 @@ class _QuestionEditorState extends State<_QuestionEditor> {
     if (!_formKey.currentState!.validate()) return;
     Navigator.of(context).pop(
       QuizQuestion(
+        id: widget.question?.id,
         topic: _topicController.text.trim(),
         prompt: _promptController.text.trim(),
         answers: _answerControllers

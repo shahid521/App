@@ -1,13 +1,29 @@
 import 'package:flutter/material.dart';
 
+import '../services/firebase_backend.dart';
 import '../theme.dart';
 import '../widgets/ui_helpers.dart';
 
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({required this.backend, super.key});
+
+  final FirebaseBackend backend;
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  Future<void> _showAuthDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _AuthDialog(backend: widget.backend),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.backend.currentUser;
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 30),
       children: [
@@ -56,11 +72,11 @@ class ProfileScreen extends StatelessWidget {
                         TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
               ),
               const SizedBox(width: 15),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Sk Hussainkhil',
+                    Text(user?.displayName ?? 'Sk Hussainkhil',
                         style: TextStyle(
                             fontSize: 20, fontWeight: FontWeight.w900)),
                     SizedBox(height: 4),
@@ -75,6 +91,58 @@ class ProfileScreen extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 15),
+        Card(
+          child: widget.backend.isSignedIn
+              ? ListTile(
+                  leading: const Icon(Icons.verified_user_rounded,
+                      color: Color(0xFF19C995)),
+                  title: Text(user?.displayName ?? 'Signed in',
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text(user?.email ?? ''),
+                  trailing: TextButton(
+                    onPressed: widget.backend.signOut,
+                    child: const Text('Sign out'),
+                  ),
+                )
+              : Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: widget.backend.isConfigured
+                      ? Row(
+                          children: [
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Save your progress',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w900)),
+                                  SizedBox(height: 4),
+                                  Text('Sign in to sync quizzes and scores.',
+                                      style: TextStyle(
+                                          color: muted, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _showAuthDialog,
+                              child: const Text('Sign in'),
+                            ),
+                          ],
+                        )
+                      : const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Firebase is not connected',
+                                style: TextStyle(fontWeight: FontWeight.w900)),
+                            SizedBox(height: 4),
+                            Text(
+                                'Use FIREBASE_API_KEY and FIREBASE_PROJECT_ID to enable accounts and cloud sync.',
+                                style: TextStyle(color: muted, fontSize: 12)),
+                          ],
+                        ),
+                ),
         ),
         const SizedBox(height: 19),
         const Row(
@@ -183,6 +251,134 @@ class ProfileScreen extends StatelessWidget {
               const SnackBar(content: Text('Learning goals will be added later.')),
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AuthDialog extends StatefulWidget {
+  const _AuthDialog({required this.backend});
+
+  final FirebaseBackend backend;
+
+  @override
+  State<_AuthDialog> createState() => _AuthDialogState();
+}
+
+class _AuthDialogState extends State<_AuthDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _creatingAccount = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_creatingAccount) {
+        await widget.backend.createAccount(
+          email: _emailController.text,
+          password: _passwordController.text,
+          displayName: _nameController.text,
+        );
+      } else {
+        await widget.backend.signIn(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+      }
+      if (mounted) Navigator.of(context).pop();
+    } on FirebaseBackendException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(_creatingAccount ? 'Create account' : 'Sign in'),
+      content: SizedBox(
+        width: 400,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_creatingAccount) ...[
+                TextFormField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(labelText: 'Name'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter your name'
+                      : null,
+                ),
+                const SizedBox(height: 10),
+              ],
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+                validator: (value) =>
+                    value == null || !value.contains('@') ? 'Enter a valid email' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Password'),
+                validator: (value) => value == null || value.length < 6
+                    ? 'Use at least 6 characters'
+                    : null,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(_error!,
+                      style: const TextStyle(color: Color(0xFFFF527A))),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                    _creatingAccount = !_creatingAccount;
+                    _error = null;
+                  }),
+          child: Text(_creatingAccount ? 'I have an account' : 'Create account'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          style: FilledButton.styleFrom(backgroundColor: violet),
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(_creatingAccount ? 'Create' : 'Sign in'),
         ),
       ],
     );

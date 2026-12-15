@@ -8,11 +8,13 @@ class QuizScreen extends StatefulWidget {
   const QuizScreen({
     required this.subject,
     required this.questions,
+    required this.onCompleted,
     super.key,
   });
 
   final StudySubject subject;
   final List<QuizQuestion> questions;
+  final Future<void> Function(int correct, int total) onCompleted;
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
@@ -39,9 +41,18 @@ class _QuizScreenState extends State<QuizScreen> {
     });
   }
 
-  void _nextQuestion() {
+  Future<void> _nextQuestion() async {
     if (_questionIndex + 1 == widget.questions.length || _hearts == 0) {
       setState(() => _finished = true);
+      try {
+        await widget.onCompleted(_correctAnswers, _questionIndex + 1);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Score was not saved: $error')),
+          );
+        }
+      }
       return;
     }
     setState(() {

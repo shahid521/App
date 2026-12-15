@@ -16,6 +16,7 @@ class StudySubject {
 
 class QuizQuestion {
   const QuizQuestion({
+    this.id,
     required this.topic,
     required this.prompt,
     required this.answers,
@@ -23,9 +24,33 @@ class QuizQuestion {
     required this.explanation,
   });
 
+  final String? id;
   final String topic;
   final String prompt;
   final List<String> answers;
   final int correctIndex;
   final String explanation;
+
+  QuizQuestion copyWith({String? id}) => QuizQuestion(
+        id: id ?? this.id,
+        topic: topic,
+        prompt: prompt,
+        answers: answers,
+        correctIndex: correctIndex,
+        explanation: explanation,
+      );
+}
+
+class LeaderboardEntry {
+  const LeaderboardEntry({
+    required this.userId,
+    required this.displayName,
+    required this.xp,
+    required this.quizzes,
+  });
+
+  final String userId;
+  final String displayName;
+  final int xp;
+  final int quizzes;
 }

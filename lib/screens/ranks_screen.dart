@@ -1,22 +1,83 @@
 import 'package:flutter/material.dart';
 
+import '../models.dart';
+import '../services/firebase_backend.dart';
 import '../theme.dart';
 import '../widgets/ui_helpers.dart';
 
-class RanksScreen extends StatelessWidget {
-  const RanksScreen({super.key});
+class RanksScreen extends StatefulWidget {
+  const RanksScreen({required this.backend, super.key});
 
-  static const _players = [
-    ('AM', 'Ahmad M.', '2,840 XP'),
-    ('FS', 'Fatima S.', '2,460 XP'),
-    ('NK', 'Nasir K.', '2,125 XP'),
-    ('SK', 'Sk Hussainkhil', '0 XP'),
-    ('ZH', 'Zahra H.', '1,790 XP'),
-    ('MR', 'Maryam R.', '1,540 XP'),
+  final FirebaseBackend backend;
+
+  @override
+  State<RanksScreen> createState() => _RanksScreenState();
+}
+
+class _RanksScreenState extends State<RanksScreen> {
+  static const _samplePlayers = [
+    LeaderboardEntry(
+        userId: 'am', displayName: 'Ahmad M.', xp: 2840, quizzes: 12),
+    LeaderboardEntry(
+        userId: 'fs', displayName: 'Fatima S.', xp: 2460, quizzes: 11),
+    LeaderboardEntry(
+        userId: 'nk', displayName: 'Nasir K.', xp: 2125, quizzes: 9),
+    LeaderboardEntry(
+        userId: 'demo', displayName: 'Sk Hussainkhil', xp: 0, quizzes: 0),
+    LeaderboardEntry(
+        userId: 'zh', displayName: 'Zahra H.', xp: 1790, quizzes: 8),
+    LeaderboardEntry(
+        userId: 'mr', displayName: 'Maryam R.', xp: 1540, quizzes: 7),
   ];
+
+  List<LeaderboardEntry> _entries = const [];
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.backend.addListener(_backendChanged);
+    _loadLeaderboard();
+  }
+
+  @override
+  void dispose() {
+    widget.backend.removeListener(_backendChanged);
+    super.dispose();
+  }
+
+  void _backendChanged() {
+    if (widget.backend.isConfigured) _loadLeaderboard();
+  }
+
+  Future<void> _loadLeaderboard() async {
+    if (!widget.backend.isConfigured) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final entries = await widget.backend.loadLeaderboard();
+      if (mounted) setState(() => _entries = entries);
+    } on FirebaseBackendException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final entries = widget.backend.isConfigured ? _entries : _samplePlayers;
+    final currentUserId = widget.backend.currentUser?.id;
+    final currentIndex =
+        entries.indexWhere((entry) => entry.userId == currentUserId);
+    final rankText = currentIndex < 0
+        ? 'Complete a quiz to join'
+        : '#${currentIndex + 1} this week';
+    final currentXp = currentIndex < 0 ? 0 : entries[currentIndex].xp;
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
       children: [
@@ -35,21 +96,21 @@ class RanksScreen extends StatelessWidget {
                 colors: [Color(0xFF7040DA), Color(0xFF9A6BFF)]),
             borderRadius: BorderRadius.circular(22),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.emoji_events_rounded,
+              const Icon(Icons.emoji_events_rounded,
                   size: 38, color: Color(0xFFFFD166)),
-              SizedBox(width: 15),
+              const SizedBox(width: 15),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Your current rank',
+                    const Text('Your current rank',
                         style: TextStyle(
                             color: Color(0xFFE5D9FF),
                             fontWeight: FontWeight.w700)),
-                    SizedBox(height: 4),
-                    Text('#4 this week',
+                    const SizedBox(height: 4),
+                    Text(rankText,
                         style: TextStyle(
                             fontSize: 22,
                             color: Colors.white,
@@ -57,20 +118,37 @@ class RanksScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.bolt_rounded, color: Colors.white),
-              SizedBox(width: 3),
-              Text('0 XP',
-                  style: TextStyle(
+              const Icon(Icons.bolt_rounded, color: Colors.white),
+              const SizedBox(width: 3),
+              Text('$currentXp XP',
+                  style: const TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w900)),
             ],
           ),
         ),
         const SizedBox(height: 25),
-        const Eyebrow('This week'),
+        Eyebrow(widget.backend.isConfigured ? 'Leaderboard' : 'This week'),
         const SizedBox(height: 12),
-        ...List.generate(_players.length, (index) {
-          final player = _players[index];
-          final isCurrentUser = index == 3;
+        if (_loading) const LinearProgressIndicator(color: violet),
+        if (_error != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(_error!,
+                  style: const TextStyle(color: Color(0xFFFF527A))),
+            ),
+          ),
+        if (!_loading && entries.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(18),
+              child: Text('No quiz scores yet.',
+                  style: TextStyle(color: muted)),
+            ),
+          ),
+        ...List.generate(entries.length, (index) {
+          final player = entries[index];
+          final isCurrentUser = player.userId == currentUserId;
           final medalColor = switch (index) {
             0 => const Color(0xFFFFD166),
             1 => const Color(0xFFC9CBD6),
@@ -96,7 +174,7 @@ class RanksScreen extends StatelessWidget {
                     backgroundColor: index == 0
                         ? const Color(0xFFFFD166)
                         : violet.withValues(alpha: 0.2),
-                    child: Text(player.$1,
+                    child: Text(_initials(player.displayName),
                         style: TextStyle(
                             color: index == 0 ? ink : violet,
                             fontSize: 12,
@@ -104,10 +182,10 @@ class RanksScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(player.$2,
+                    child: Text(player.displayName,
                         style: const TextStyle(fontWeight: FontWeight.w800)),
                   ),
-                  Text(player.$3,
+                  Text('${player.xp} XP',
                       style: TextStyle(
                           color: isCurrentUser ? violet : muted,
                           fontSize: 12,
@@ -118,12 +196,19 @@ class RanksScreen extends StatelessWidget {
           );
         }),
         const SizedBox(height: 10),
-        const Text(
-          'Rankings are sample data for now.',
+        Text(
+          widget.backend.isConfigured
+              ? 'Scores are shared by all players.'
+              : 'Rankings are sample data for now.',
           textAlign: TextAlign.center,
           style: TextStyle(color: muted, fontSize: 12),
         ),
       ],
     );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty);
+    return parts.take(2).map((part) => part[0].toUpperCase()).join();
   }
 }
