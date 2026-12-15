@@ -1,0 +1,437 @@
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../sample_data.dart';
+import '../theme.dart';
+import '../widgets/ui_helpers.dart';
+
+class AdminScreen extends StatefulWidget {
+  const AdminScreen({
+    required this.questionsBySubject,
+    required this.onQuestionsChanged,
+    super.key,
+  });
+
+  final Map<String, List<QuizQuestion>> questionsBySubject;
+  final void Function(String subject, List<QuizQuestion> questions)
+      onQuestionsChanged;
+
+  @override
+  State<AdminScreen> createState() => _AdminScreenState();
+}
+
+class _AdminScreenState extends State<AdminScreen> {
+  String _selectedSubject = studySubjects.first.name;
+
+  List<QuizQuestion> get _questions =>
+      widget.questionsBySubject[_selectedSubject] ?? const [];
+
+  Future<void> _editQuestion({QuizQuestion? question, int? index}) async {
+    final result = await showDialog<QuizQuestion>(
+      context: context,
+      builder: (_) => _QuestionEditor(question: question),
+    );
+    if (result == null || !mounted) return;
+
+    final updated = List<QuizQuestion>.of(_questions);
+    if (index == null) {
+      updated.insert(0, result);
+    } else {
+      updated[index] = result;
+    }
+    widget.onQuestionsChanged(_selectedSubject, updated);
+  }
+
+  Future<void> _deleteQuestion(int index) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete question?'),
+        content: const Text('This removes the question from this local preview.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF376A)),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (shouldDelete != true || !mounted) return;
+    final updated = List<QuizQuestion>.of(_questions)..removeAt(index);
+    widget.onQuestionsChanged(_selectedSubject, updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 28),
+      children: [
+        const Eyebrow('Admin', color: violet),
+        const SizedBox(height: 5),
+        Text('Question manager',
+            style: Theme.of(context)
+                .textTheme
+                .headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w900)),
+        const SizedBox(height: 23),
+        Row(
+          children: [
+            const Expanded(child: Eyebrow('Subjects')),
+            TextButton.icon(
+              onPressed: () => _showAddSubject(context),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('New'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 53,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: studySubjects.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final subject = studySubjects[index];
+              final selected = subject.name == _selectedSubject;
+              return ChoiceChip(
+                selected: selected,
+                onSelected: (_) =>
+                    setState(() => _selectedSubject = subject.name),
+                avatar: Icon(subject.icon,
+                    color: selected ? Colors.white : subject.color, size: 17),
+                label: Text(subject.name),
+                labelStyle: TextStyle(
+                  color: selected ? Colors.white : muted,
+                  fontWeight: FontWeight.w800,
+                ),
+                backgroundColor: panel,
+                selectedColor: const Color(0xFF392858),
+                side: BorderSide(
+                    color: selected ? violet : const Color(0xFF393746)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_selectedSubject,
+                      style: const TextStyle(
+                          fontSize: 21, fontWeight: FontWeight.w900)),
+                  Text('${_questions.length} questions, newest first',
+                      style: const TextStyle(color: muted, fontSize: 12)),
+                ],
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: () => _editQuestion(),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add'),
+              style: FilledButton.styleFrom(
+                backgroundColor: violet,
+                foregroundColor: Colors.white,
+                textStyle: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        if (_questions.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                children: [
+                  const Icon(Icons.library_books_outlined,
+                      size: 34, color: muted),
+                  const SizedBox(height: 9),
+                  const Text('No questions yet',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  const Text('Add a question to get started.',
+                      style: TextStyle(color: muted)),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => _editQuestion(),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Add question'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ...List.generate(_questions.length, (index) {
+            final question = _questions[index];
+            return _QuestionCard(
+              question: question,
+              onEdit: () => _editQuestion(question: question, index: index),
+              onDelete: () => _deleteQuestion(index),
+            );
+          }),
+        const SizedBox(height: 10),
+        const Text(
+          'Changes are temporary in this preview and will reset when the app restarts.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: muted, fontSize: 11),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showAddSubject(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Subjects'),
+        content: const Text(
+            'The subject list is sample data for now. Add and edit subjects when the backend is connected.'),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Got it')),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuestionCard extends StatelessWidget {
+  const _QuestionCard({
+    required this.question,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final QuizQuestion question;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(15, 13, 12, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: violet.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(question.topic,
+                      style: const TextStyle(
+                          color: Color(0xFFD8C6FF),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700)),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Edit question',
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 19),
+                  visualDensity: VisualDensity.compact,
+                ),
+                IconButton(
+                  tooltip: 'Delete question',
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            Text(question.prompt,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800, height: 1.4)),
+            const SizedBox(height: 9),
+            for (var index = 0; index < question.answers.length; index++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '${String.fromCharCode(65 + index)}. ${question.answers[index]}',
+                  style: TextStyle(
+                    color: index == question.correctIndex
+                        ? const Color(0xFF19C995)
+                        : muted,
+                    fontSize: 13,
+                    fontWeight: index == question.correctIndex
+                        ? FontWeight.w800
+                        : FontWeight.w500,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuestionEditor extends StatefulWidget {
+  const _QuestionEditor({this.question});
+
+  final QuizQuestion? question;
+
+  @override
+  State<_QuestionEditor> createState() => _QuestionEditorState();
+}
+
+class _QuestionEditorState extends State<_QuestionEditor> {
+  late final TextEditingController _topicController;
+  late final TextEditingController _promptController;
+  late final TextEditingController _explanationController;
+  late final List<TextEditingController> _answerControllers;
+  int _correctIndex = 0;
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    final question = widget.question;
+    _topicController = TextEditingController(text: question?.topic ?? '');
+    _promptController = TextEditingController(text: question?.prompt ?? '');
+    _explanationController =
+        TextEditingController(text: question?.explanation ?? '');
+    _answerControllers = List.generate(
+      4,
+      (index) => TextEditingController(
+        text: question != null && index < question.answers.length
+            ? question.answers[index]
+            : '',
+      ),
+    );
+    _correctIndex = question?.correctIndex ?? 0;
+  }
+
+  @override
+  void dispose() {
+    _topicController.dispose();
+    _promptController.dispose();
+    _explanationController.dispose();
+    for (final controller in _answerControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop(
+      QuizQuestion(
+        topic: _topicController.text.trim(),
+        prompt: _promptController.text.trim(),
+        answers: _answerControllers
+            .map((controller) => controller.text.trim())
+            .toList(),
+        correctIndex: _correctIndex,
+        explanation: _explanationController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.question == null ? 'Add question' : 'Edit question'),
+      content: SizedBox(
+        width: 440,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _topicController,
+                  decoration: const InputDecoration(labelText: 'Topic'),
+                  validator: _required,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _promptController,
+                  minLines: 2,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Question'),
+                  validator: _required,
+                ),
+                const SizedBox(height: 15),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Answers · select the correct one',
+                      style: Theme.of(context).textTheme.labelLarge),
+                ),
+                RadioGroup<int>(
+                  groupValue: _correctIndex,
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _correctIndex = value);
+                    }
+                  },
+                  child: Column(
+                    children: [
+                      for (var index = 0; index < 4; index++)
+                        Row(
+                          children: [
+                            Radio<int>(
+                              value: index,
+                              activeColor: const Color(0xFF19C995),
+                            ),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _answerControllers[index],
+                                decoration: InputDecoration(
+                                    labelText:
+                                        'Answer ${String.fromCharCode(65 + index)}'),
+                                validator: _required,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _explanationController,
+                  minLines: 2,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Explanation'),
+                  validator: _required,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+            onPressed: _save,
+            style: FilledButton.styleFrom(backgroundColor: violet),
+            child: const Text('Save question')),
+      ],
+    );
+  }
+
+  String? _required(String? value) =>
+      value == null || value.trim().isEmpty ? 'Required' : null;
+}
