@@ -84,16 +84,21 @@ class QuestionTranslation {
   final String explanation;
 }
 
-class LeaderboardEntry {
-  const LeaderboardEntry({
-    required this.userId,
-    required this.displayName,
-    required this.xp,
+class SubjectProgress {
+  const SubjectProgress({
+    required this.subject,
+    required this.correct,
+    required this.total,
     required this.quizzes,
+    required this.xp,
   });
 
-  final String userId;
-  final String displayName;
-  final int xp;
+  final String subject;
+  final int correct;
+  final int total;
   final int quizzes;
+  final int xp;
+
+  double get accuracy => total == 0 ? 0 : correct / total;
+  int get masteryPercent => (accuracy * 100).round();
 }

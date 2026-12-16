@@ -1,31 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:google_sign_in/google_sign_in.dart';
-
 import '../models.dart';
+import 'google_sign_in_service.dart';
 
 class GoogleDriveBackupService {
   GoogleDriveBackupService({
     HttpClient? httpClient,
-    GoogleSignIn? googleSignIn,
-    String serverClientId = _defaultServerClientId,
+    GoogleSignInService? googleSignInService,
   }) : _httpClient = httpClient ?? HttpClient(),
-       _googleSignIn = googleSignIn ?? GoogleSignIn.instance,
-       _serverClientId = serverClientId;
+       _googleSignInService = googleSignInService ?? GoogleSignInService();
 
-  static const _defaultServerClientId = String.fromEnvironment(
-    'GOOGLE_SERVER_CLIENT_ID',
-  );
   static const _driveAppDataScope =
       'https://www.googleapis.com/auth/drive.appdata';
   static const _backupFileName = 'kankor-pro-backup.json';
   static const _boundary = 'kankor-pro-drive-backup-boundary';
 
   final HttpClient _httpClient;
-  final GoogleSignIn _googleSignIn;
-  final String _serverClientId;
-  bool _initialized = false;
+  final GoogleSignInService _googleSignInService;
 
   static Map<String, Object> createBackupPayload(
     Map<String, List<QuizQuestion>> questions, {
@@ -60,21 +52,19 @@ class GoogleDriveBackupService {
   Future<void> backupQuestions(
     Map<String, List<QuizQuestion>> questions,
   ) async {
-    if (_serverClientId.isEmpty) {
+    if (!_googleSignInService.isConfigured) {
       throw const DriveBackupException(
         'Set GOOGLE_SERVER_CLIENT_ID to enable Google Drive backups.',
       );
     }
 
     try {
-      if (!_initialized) {
-        await _googleSignIn.initialize(serverClientId: _serverClientId);
-        _initialized = true;
-      }
-
-      final account = await _googleSignIn.authenticate(
+      final account = await _googleSignInService.authenticate(
         scopeHint: const [_driveAppDataScope],
       );
+      if (account == null) {
+        throw const DriveBackupException('Google Drive backup was canceled.');
+      }
       final authorization =
           await account.authorizationClient.authorizationForScopes(const [
             _driveAppDataScope,

@@ -22,7 +22,7 @@ void main() {
     await tester.tap(find.text('2 and 3'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Correct!'), findsOneWidget);
+    expect(find.text('Well done!'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 

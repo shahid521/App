@@ -29,14 +29,41 @@ service cloud.firestore {
     }
 
     match /scores/{scoreId} {
-      allow read: if true;
+      allow read: if signedIn()
+        && resource.data.uid == request.auth.uid;
       allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'displayName',
+          'subject',
+          'correct',
+          'total',
+          'xp',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'subject',
+          'correct',
+          'total',
+          'xp',
+          'createdAt'
+        ])
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() > 0
+        && request.resource.data.subject.size() <= 100
         && request.resource.data.correct is int
         && request.resource.data.total is int
         && request.resource.data.correct >= 0
+        && request.resource.data.total > 0
         && request.resource.data.correct <= request.resource.data.total
-        && request.resource.data.xp == request.resource.data.correct * 10;
+        && request.resource.data.xp is int
+        && request.resource.data.xp == request.resource.data.correct * 10
+        && request.resource.data.createdAt is timestamp;
       allow update, delete: if false;
     }
   }

@@ -283,44 +283,51 @@ class _AnswerTile extends StatelessWidget {
     final answered = selectedIndex != -1;
     final selected = selectedIndex == index;
     final isCorrect = index == correctIndex;
+    const neutral = Color(0xFF514A61);
+    const sage = Color(0xFFB4DDC9);
+    const rose = Color(0xFFE4A9B7);
     final color = !answered
-        ? const Color(0xFF393746)
+        ? neutral
         : isCorrect
-        ? const Color(0xFF17C995)
+        ? sage
         : selected
-        ? const Color(0xFFFF376A)
-        : const Color(0xFF393746);
+        ? rose
+        : neutral;
     final background = !answered
         ? panel
         : isCorrect
-        ? const Color(0xFF15362F)
+        ? const Color(0xFF24352F)
         : selected
-        ? const Color(0xFF3B202C)
+        ? const Color(0xFF3A2A32)
         : panel;
     final letter = String.fromCharCode(65 + index);
 
     return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(17),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: answered ? null : onTap,
-        borderRadius: BorderRadius.circular(17),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 66),
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+        borderRadius: BorderRadius.circular(20),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
+            color: background,
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(color: color, width: answered ? 1.5 : 1),
           ),
           child: Row(
             children: [
               Container(
-                width: 31,
-                height: 31,
+                width: 33,
+                height: 33,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
+                  color: answered ? color.withValues(alpha: 0.12) : panelRaised,
                   shape: BoxShape.circle,
-                  border: Border.all(color: color, width: 1.5),
+                  border: Border.all(color: color.withValues(alpha: 0.7)),
                 ),
                 child: answered
                     ? Icon(
@@ -348,8 +355,9 @@ class _AnswerTile extends StatelessWidget {
                     color: answered && (selected || isCorrect)
                         ? color
                         : Colors.white,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     fontSize: 16,
+                    height: 1.3,
                   ),
                 ),
               ),
@@ -374,13 +382,16 @@ class _AnswerFeedback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = correct ? const Color(0xFF19C995) : const Color(0xFFFF376A);
+    const sage = Color(0xFFB4DDC9);
+    const rose = Color(0xFFE4A9B7);
+    final color = correct ? sage : rose;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(18),
+        color: color.withValues(alpha: 0.08),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,14 +399,14 @@ class _AnswerFeedback extends StatelessWidget {
           Row(
             children: [
               Icon(
-                correct ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                correct ? Icons.check_circle_rounded : Icons.lightbulb_rounded,
                 color: color,
                 size: 20,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  correct ? 'Correct!' : 'Correct answer: $correctAnswer',
+                  correct ? 'Well done!' : 'Good try — keep learning',
                   style: TextStyle(
                     color: color,
                     fontSize: 16,
@@ -406,6 +417,13 @@ class _AnswerFeedback extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
+          if (!correct) ...[
+            Text(
+              'Correct answer: $correctAnswer',
+              style: TextStyle(color: color, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+          ],
           Text(
             explanation,
             style: const TextStyle(

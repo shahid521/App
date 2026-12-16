@@ -4,6 +4,8 @@ import '../models.dart';
 import '../sample_data.dart';
 import '../services/firebase_backend.dart';
 import '../services/google_drive_backup.dart';
+import '../services/google_sign_in_service.dart';
+import '../services/offline_quiz_cache.dart';
 import '../theme.dart';
 import '../widgets/ui_helpers.dart';
 
@@ -12,12 +14,16 @@ class ProfileScreen extends StatefulWidget {
     required this.backend,
     required this.questions,
     required this.driveBackup,
+    required this.googleSignIn,
+    required this.offlineQuizCache,
     super.key,
   });
 
   final FirebaseBackend backend;
   final Map<String, List<QuizQuestion>> questions;
   final GoogleDriveBackupService driveBackup;
+  final GoogleSignInService googleSignIn;
+  final OfflineQuizCacheService offlineQuizCache;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -25,11 +31,15 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _backingUp = false;
+  bool _offlineBusy = false;
 
   Future<void> _showAuthDialog() async {
     await showDialog<void>(
       context: context,
-      builder: (_) => _AuthDialog(backend: widget.backend),
+      builder: (_) => _AuthDialog(
+        backend: widget.backend,
+        googleSignIn: widget.googleSignIn,
+      ),
     );
   }
 
@@ -63,8 +73,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final questions = <String, List<QuizQuestion>>{};
       if (widget.backend.isConfigured) {
         for (final subject in studySubjects) {
-          questions[subject.name] =
-              await widget.backend.listQuestions(subject.name);
+          questions[subject.name] = await widget.backend.listQuestions(
+            subject.name,
+          );
         }
       } else {
         questions.addAll({
@@ -80,16 +91,151 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } on DriveBackupException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
       }
     } on FirebaseBackendException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
       }
     } finally {
       if (mounted) setState(() => _backingUp = false);
+    }
+  }
+
+  Future<void> _setOfflineKey() async {
+    final controller = TextEditingController();
+    final key = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Set offline decryption key'),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'AES key',
+            helperText: 'Must be 16, 24, or 32 UTF-8 bytes.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            style: FilledButton.styleFrom(backgroundColor: violet),
+            child: const Text('Save securely'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (key == null || !mounted) return;
+
+    setState(() => _offlineBusy = true);
+    try {
+      await widget.offlineQuizCache.saveDecryptionKey(key);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Offline decryption key saved securely.'),
+          ),
+        );
+      }
+    } on OfflineQuizCacheException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _offlineBusy = false);
+    }
+  }
+
+  Future<void> _downloadOfflineQuiz() async {
+    final fileIdController = TextEditingController();
+    var selectedSubject = studySubjects.first.name;
+    final shouldDownload = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Download an offline quiz'),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: selectedSubject,
+                  decoration: const InputDecoration(labelText: 'Subject'),
+                  items: [
+                    for (final subject in studySubjects)
+                      DropdownMenuItem(
+                        value: subject.name,
+                        child: Text(subject.name),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedSubject = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: fileIdController,
+                  decoration: const InputDecoration(
+                    labelText: 'Google Drive file ID',
+                    helperText: 'Use the ID from the file URL.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(backgroundColor: violet),
+              child: const Text('Download'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final fileId = fileIdController.text.trim();
+    fileIdController.dispose();
+    if (shouldDownload != true || !mounted) return;
+
+    setState(() => _offlineBusy = true);
+    try {
+      await widget.offlineQuizCache.downloadAndSaveQuiz(
+        fileId: fileId,
+        subject: selectedSubject,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$selectedSubject quiz saved for offline use.'),
+          ),
+        );
+      }
+    } on OfflineQuizCacheException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _offlineBusy = false);
     }
   }
 
@@ -102,13 +248,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Row(
           children: [
             const Expanded(
-              child: Text('Your profile',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+              child: Text(
+                'Your profile',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+              ),
             ),
             IconButton(
               tooltip: 'Settings',
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Settings will be available later.')),
+                const SnackBar(
+                  content: Text('Settings will be available later.'),
+                ),
               ),
               icon: const Icon(Icons.settings_outlined, color: muted),
             ),
@@ -119,13 +269,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.all(19),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-                colors: [Color(0xFF7451C8), Color(0xFF9A75E4)]),
+              colors: [Color(0xFF7451C8), Color(0xFF9A75E4)],
+            ),
             borderRadius: BorderRadius.circular(22),
             boxShadow: const [
               BoxShadow(
-                  color: Color(0x443C2370),
-                  offset: Offset(0, 6),
-                  blurRadius: 0),
+                color: Color(0x443C2370),
+                offset: Offset(0, 6),
+                blurRadius: 0,
+              ),
             ],
           ),
           child: Row(
@@ -139,25 +291,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   color: Colors.white.withValues(alpha: 0.15),
                 ),
                 alignment: Alignment.center,
-                child: const Text('S',
-                    style:
-                        TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+                child: const Text(
+                  'S',
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
+                ),
               ),
               const SizedBox(width: 15),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(user?.displayName ?? 'Sk Hussainkhil',
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w900)),
+                    Text(
+                      user?.displayName ?? 'Sk Hussainkhil',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
                     SizedBox(height: 4),
-                    Text('Joined October 2026 · Best streak 0 days',
-                        style: TextStyle(fontSize: 12)),
+                    Text(
+                      'Joined October 2026 · Best streak 0 days',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     SizedBox(height: 6),
-                    Text('Finish a quiz today to start a streak.',
-                        style: TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text(
+                      'Finish a quiz today to start a streak.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -168,10 +331,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Card(
           child: widget.backend.isSignedIn
               ? ListTile(
-                  leading: const Icon(Icons.verified_user_rounded,
-                      color: Color(0xFF19C995)),
-                  title: Text(user?.displayName ?? 'Signed in',
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  leading: const Icon(
+                    Icons.verified_user_rounded,
+                    color: Color(0xFF19C995),
+                  ),
+                  title: Text(
+                    user?.displayName ?? 'Signed in',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                   subtitle: Text(user?.email ?? ''),
                   trailing: TextButton(
                     onPressed: widget.backend.signOut,
@@ -187,13 +354,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Save your progress',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w900)),
+                                  Text(
+                                    'Save your progress',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
                                   SizedBox(height: 4),
-                                  Text('Sign in to sync quizzes and scores.',
-                                      style: TextStyle(
-                                          color: muted, fontSize: 12)),
+                                  Text(
+                                    'Sign in to sync quizzes and scores.',
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -206,12 +380,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       : const Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Firebase is not connected',
-                                style: TextStyle(fontWeight: FontWeight.w900)),
+                            Text(
+                              'Firebase is not connected',
+                              style: TextStyle(fontWeight: FontWeight.w900),
+                            ),
                             SizedBox(height: 4),
                             Text(
-                                'Use FIREBASE_API_KEY and FIREBASE_PROJECT_ID to enable accounts and cloud sync.',
-                                style: TextStyle(color: muted, fontSize: 12)),
+                              'Use FIREBASE_API_KEY and FIREBASE_PROJECT_ID to enable accounts and cloud sync.',
+                              style: TextStyle(color: muted, fontSize: 12),
+                            ),
                           ],
                         ),
                 ),
@@ -220,35 +397,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const Row(
           children: [
             Expanded(
-                child: MetricCard(
-                    icon: Icons.local_fire_department_rounded,
-                    value: '0',
-                    label: 'Day streak',
-                    color: Color(0xFFFF792F))),
+              child: MetricCard(
+                icon: Icons.local_fire_department_rounded,
+                value: '0',
+                label: 'Day streak',
+                color: Color(0xFFFF792F),
+              ),
+            ),
             SizedBox(width: 10),
             Expanded(
-                child: MetricCard(
-                    icon: Icons.bolt_rounded,
-                    value: '0',
-                    label: 'Total XP',
-                    color: violet)),
+              child: MetricCard(
+                icon: Icons.bolt_rounded,
+                value: '0',
+                label: 'Total XP',
+                color: violet,
+              ),
+            ),
           ],
         ),
         const Row(
           children: [
             Expanded(
-                child: MetricCard(
-                    icon: Icons.track_changes_rounded,
-                    value: '—',
-                    label: 'Accuracy',
-                    color: Color(0xFF19C995))),
+              child: MetricCard(
+                icon: Icons.track_changes_rounded,
+                value: '—',
+                label: 'Accuracy',
+                color: Color(0xFF19C995),
+              ),
+            ),
             SizedBox(width: 10),
             Expanded(
-                child: MetricCard(
-                    icon: Icons.emoji_events_rounded,
-                    value: '0',
-                    label: 'Quizzes',
-                    color: Color(0xFFFFB423))),
+              child: MetricCard(
+                icon: Icons.emoji_events_rounded,
+                value: '0',
+                label: 'Quizzes',
+                color: Color(0xFFFFB423),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 13),
@@ -261,12 +446,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const Row(
                   children: [
                     Expanded(
-                        child: Text('This week',
-                            style: TextStyle(
-                                fontSize: 17, fontWeight: FontWeight.w900))),
-                    Text('0 XP',
+                      child: Text(
+                        'This week',
                         style: TextStyle(
-                            color: muted, fontWeight: FontWeight.w700)),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '0 XP',
+                      style: TextStyle(
+                        color: muted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 22),
@@ -275,7 +469,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: List.generate(7, (index) {
-                      final heights = [20.0, 30.0, 16.0, 42.0, 24.0, 34.0, 19.0];
+                      final heights = [
+                        20.0,
+                        30.0,
+                        16.0,
+                        42.0,
+                        24.0,
+                        34.0,
+                        19.0,
+                      ];
                       final labels = ['W', 'T', 'F', 'S', 'S', 'M', 'T'];
                       return Expanded(
                         child: Column(
@@ -292,11 +494,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                             const SizedBox(height: 9),
-                            Text(labels[index],
-                                style: TextStyle(
-                                    color: index == 6 ? violet : muted,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800)),
+                            Text(
+                              labels[index],
+                              style: TextStyle(
+                                color: index == 6 ? violet : muted,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ],
                         ),
                       );
@@ -305,8 +510,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 5),
                 const Divider(color: Color(0xFF393746)),
-                const Text('Practice activity will appear here.',
-                    style: TextStyle(color: muted, fontSize: 12)),
+                const Text(
+                  'Practice activity will appear here.',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
               ],
             ),
           ),
@@ -334,14 +541,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 12),
         Card(
+          child: Column(
+            children: [
+              const ListTile(
+                leading: Icon(Icons.offline_pin_outlined, color: violet),
+                title: Text(
+                  'Offline encrypted quizzes',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                subtitle: Text(
+                  'Save a Drive quiz on this device for Firebase outages.',
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.key_outlined, color: violet),
+                title: const Text('Set decryption key'),
+                subtitle: const Text('Stored in device secure storage'),
+                onTap: _offlineBusy ? null : _setOfflineKey,
+              ),
+              ListTile(
+                leading: const Icon(Icons.download_outlined, color: violet),
+                title: const Text('Download encrypted quiz'),
+                trailing: _offlineBusy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.chevron_right_rounded, color: muted),
+                onTap: _offlineBusy ? null : _downloadOfflineQuiz,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
           child: ListTile(
             leading: const Icon(Icons.flag_outlined, color: violet),
-            title: const Text('My learning goal',
-                style: TextStyle(fontWeight: FontWeight.w800)),
+            title: const Text(
+              'My learning goal',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
             subtitle: const Text('Set a daily quiz target'),
             trailing: const Icon(Icons.chevron_right_rounded, color: muted),
             onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Learning goals will be added later.')),
+              const SnackBar(
+                content: Text('Learning goals will be added later.'),
+              ),
             ),
           ),
         ),
@@ -351,9 +597,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _AuthDialog extends StatefulWidget {
-  const _AuthDialog({required this.backend});
+  const _AuthDialog({required this.backend, required this.googleSignIn});
 
   final FirebaseBackend backend;
+  final GoogleSignInService googleSignIn;
 
   @override
   State<_AuthDialog> createState() => _AuthDialogState();
@@ -403,6 +650,37 @@ class _AuthDialogState extends State<_AuthDialog> {
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    if (!widget.googleSignIn.isConfigured) {
+      setState(() {
+        _error = 'Set GOOGLE_SERVER_CLIENT_ID to enable Google sign-in.';
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final account = await widget.googleSignIn.authenticate();
+      if (account == null) return;
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const FirebaseBackendException(
+          'Google did not return an ID token. Check your OAuth configuration.',
+        );
+      }
+      await widget.backend.signInWithGoogle(idToken: idToken);
+      if (mounted) Navigator.of(context).pop();
+    } on FirebaseBackendException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = 'Google sign-in failed: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -424,12 +702,30 @@ class _AuthDialogState extends State<_AuthDialog> {
                 ),
                 const SizedBox(height: 10),
               ],
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _signInWithGoogle,
+                icon: const Icon(Icons.g_mobiledata),
+                label: const Text('Continue with Google'),
+              ),
+              const SizedBox(height: 10),
+              const Row(
+                children: [
+                  Expanded(child: Divider()),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: Text('OR'),
+                  ),
+                  Expanded(child: Divider()),
+                ],
+              ),
+              const SizedBox(height: 10),
               TextFormField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(labelText: 'Email'),
-                validator: (value) =>
-                    value == null || !value.contains('@') ? 'Enter a valid email' : null,
+                validator: (value) => value == null || !value.contains('@')
+                    ? 'Enter a valid email'
+                    : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -444,8 +740,10 @@ class _AuthDialogState extends State<_AuthDialog> {
                 const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(_error!,
-                      style: const TextStyle(color: Color(0xFFFF527A))),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Color(0xFFFF527A)),
+                  ),
                 ),
               ],
             ],
@@ -457,10 +755,12 @@ class _AuthDialogState extends State<_AuthDialog> {
           onPressed: _busy
               ? null
               : () => setState(() {
-                    _creatingAccount = !_creatingAccount;
-                    _error = null;
-                  }),
-          child: Text(_creatingAccount ? 'I have an account' : 'Create account'),
+                  _creatingAccount = !_creatingAccount;
+                  _error = null;
+                }),
+          child: Text(
+            _creatingAccount ? 'I have an account' : 'Create account',
+          ),
         ),
         FilledButton(
           onPressed: _busy ? null : _submit,

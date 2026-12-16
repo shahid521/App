@@ -10,18 +10,25 @@ class FirebaseBackend extends ChangeNotifier {
     HttpClient? httpClient,
     String apiKey = _defaultApiKey,
     String projectId = _defaultProjectId,
+    String functionsRegion = _defaultFunctionsRegion,
   }) : _httpClient = httpClient ?? HttpClient(),
        _apiKey = apiKey,
-       _projectId = projectId;
+       _projectId = projectId,
+       _functionsRegion = functionsRegion;
 
   static const _defaultApiKey = String.fromEnvironment('FIREBASE_API_KEY');
   static const _defaultProjectId = String.fromEnvironment(
     'FIREBASE_PROJECT_ID',
   );
+  static const _defaultFunctionsRegion = String.fromEnvironment(
+    'FIREBASE_FUNCTIONS_REGION',
+    defaultValue: 'us-central1',
+  );
 
   final HttpClient _httpClient;
   final String _apiKey;
   final String _projectId;
+  final String _functionsRegion;
   FirebaseUser? _user;
   String? _idToken;
   String? _refreshToken;
@@ -70,6 +77,28 @@ class FirebaseBackend extends ChangeNotifier {
         'email': email.trim(),
         'password': password,
         'returnSecureToken': true,
+      },
+    );
+    _setSession(response);
+    notifyListeners();
+  }
+
+  Future<void> signInWithGoogle({required String idToken}) async {
+    _requireConfiguration();
+    if (idToken.isEmpty) {
+      throw const FirebaseBackendException(
+        'Google sign-in returned an empty ID token.',
+      );
+    }
+    final response = await _request(
+      _authUri('accounts:signInWithIdp'),
+      method: 'POST',
+      body: {
+        'requestUri': 'http://localhost',
+        'postBody':
+            'id_token=${Uri.encodeQueryComponent(idToken)}&providerId=google.com',
+        'returnSecureToken': true,
+        'returnIdpCredential': true,
       },
     );
     _setSession(response);
@@ -155,38 +184,97 @@ class FirebaseBackend extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<List<LeaderboardEntry>> loadLeaderboard() async {
-    final documents = await _listDocuments('scores');
-    final totals = <String, Map<String, Object>>{};
+  Future<void> uploadRankResult({
+    required String subject,
+    required int correct,
+    required int total,
+  }) async {
+    _requireSignedIn();
+    final user = _user!;
+    await _request(
+      _functionsUri('uploadRankResults'),
+      method: 'POST',
+      authenticated: true,
+      body: {
+        'displayName': user.displayName,
+        'subject': subject,
+        'correct': correct,
+        'total': total,
+      },
+    );
+  }
+
+  Future<List<SubjectProgress>> loadPersonalProgress() async {
+    _requireSignedIn();
+    final user = _user!;
+    final results = await _requestList(
+      _firestoreQueryUri(),
+      method: 'POST',
+      authenticated: true,
+      body: {
+        'structuredQuery': {
+          'from': [
+            {'collectionId': 'scores'},
+          ],
+          'where': {
+            'fieldFilter': {
+              'field': {'fieldPath': 'uid'},
+              'op': 'EQUAL',
+              'value': _stringValue(user.id),
+            },
+          },
+        },
+      },
+    );
+    final documents = <Map<String, dynamic>>[];
+    for (final result in results) {
+      final document = result['document'];
+      if (document is Map) {
+        documents.add(Map<String, dynamic>.from(document));
+      }
+    }
+    return summarizeScoreDocuments(documents);
+  }
+
+  List<SubjectProgress> summarizeScoreDocuments(
+    Iterable<Map<String, dynamic>> documents,
+  ) {
+    final totals = <String, Map<String, int>>{};
     for (final document in documents) {
       final fields = _documentFields(document);
-      final uid = _readString(fields, 'uid');
-      if (uid.isEmpty) continue;
+      final subject = _readString(fields, 'subject').trim();
+      final correct = _readInt(fields, 'correct');
+      final total = _readInt(fields, 'total');
+      if (subject.isEmpty || total <= 0 || correct < 0 || correct > total) {
+        continue;
+      }
       final entry = totals.putIfAbsent(
-        uid,
-        () => {
-          'displayName': _readString(fields, 'displayName'),
-          'xp': 0,
-          'quizzes': 0,
-        },
+        subject,
+        () => {'correct': 0, 'total': 0, 'quizzes': 0, 'xp': 0},
       );
-      entry['xp'] = (entry['xp'] as int) + _readInt(fields, 'xp');
-      entry['quizzes'] = (entry['quizzes'] as int) + 1;
+      entry['correct'] = entry['correct']! + correct;
+      entry['total'] = entry['total']! + total;
+      entry['quizzes'] = entry['quizzes']! + 1;
+      entry['xp'] = entry['xp']! + correct * 10;
     }
 
-    final entries =
+    final progress =
         totals.entries
             .map(
-              (entry) => LeaderboardEntry(
-                userId: entry.key,
-                displayName: entry.value['displayName'] as String,
-                xp: entry.value['xp'] as int,
-                quizzes: entry.value['quizzes'] as int,
+              (entry) => SubjectProgress(
+                subject: entry.key,
+                correct: entry.value['correct']!,
+                total: entry.value['total']!,
+                quizzes: entry.value['quizzes']!,
+                xp: entry.value['xp']!,
               ),
             )
             .toList()
-          ..sort((a, b) => b.xp.compareTo(a.xp));
-    return entries;
+          ..sort((a, b) {
+            final accuracyOrder = b.accuracy.compareTo(a.accuracy);
+            return accuracyOrder != 0 ? accuracyOrder : b.xp.compareTo(a.xp);
+          });
+    return progress;
   }
 
   Future<void> _writeProfile(String displayName) async {
@@ -344,6 +432,17 @@ class FirebaseBackend extends ChangeNotifier {
         {'key': _apiKey, ...query},
       );
 
+  Uri _firestoreQueryUri() => Uri.https(
+    'firestore.googleapis.com',
+    '/v1/projects/$_projectId/databases/(default)/documents:runQuery',
+    {'key': _apiKey},
+  );
+
+  Uri _functionsUri(String functionName) => Uri.https(
+    '$_functionsRegion-$_projectId.cloudfunctions.net',
+    '/$functionName',
+  );
+
   Future<Map<String, dynamic>> _request(
     Uri uri, {
     String method = 'GET',
@@ -366,9 +465,24 @@ class FirebaseBackend extends ChangeNotifier {
       if (body != null) request.write(jsonEncode(body));
       final response = await request.close();
       final text = await utf8.decoder.bind(response).join();
-      final data = text.isEmpty
-          ? <String, dynamic>{}
-          : Map<String, dynamic>.from(jsonDecode(text) as Map);
+      Map<String, dynamic> data;
+      if (text.isEmpty) {
+        data = <String, dynamic>{};
+      } else {
+        try {
+          final decoded = jsonDecode(text);
+          if (decoded is! Map) {
+            throw FirebaseBackendException(
+              'Firebase returned an invalid response.',
+            );
+          }
+          data = Map<String, dynamic>.from(decoded);
+        } on FormatException {
+          throw FirebaseBackendException(
+            'Firebase returned HTTP ${response.statusCode} with an invalid response.',
+          );
+        }
+      }
       if (response.statusCode == 401 &&
           authenticated &&
           retryWithRefreshToken &&
@@ -390,10 +504,72 @@ class FirebaseBackend extends ChangeNotifier {
         );
       }
       return data;
-    } on SocketException catch (error) {
-      throw FirebaseBackendException(
-        'Could not reach Firebase: ${error.message}',
-      );
+    } on IOException catch (error) {
+      throw FirebaseBackendException('Could not reach Firebase: $error');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _requestList(
+    Uri uri, {
+    String method = 'GET',
+    Map<String, dynamic>? body,
+    bool authenticated = false,
+    bool retryWithRefreshToken = true,
+  }) async {
+    if (authenticated && _idToken == null) {
+      throw const FirebaseBackendException('Sign in before syncing data.');
+    }
+    try {
+      final request = await _httpClient.openUrl(method, uri);
+      request.headers.contentType = ContentType.json;
+      if (authenticated) {
+        request.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Bearer $_idToken',
+        );
+      }
+      if (body != null) request.write(jsonEncode(body));
+      final response = await request.close();
+      final text = await utf8.decoder.bind(response).join();
+      dynamic decoded;
+      try {
+        decoded = text.isEmpty ? const [] : jsonDecode(text);
+      } on FormatException {
+        throw FirebaseBackendException(
+          'Firebase returned HTTP ${response.statusCode} with an invalid response.',
+        );
+      }
+      if (response.statusCode == 401 &&
+          authenticated &&
+          retryWithRefreshToken &&
+          _refreshToken != null) {
+        await _refreshSession();
+        return _requestList(
+          uri,
+          method: method,
+          body: body,
+          authenticated: true,
+          retryWithRefreshToken: false,
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final error = decoded is Map ? decoded['error'] : null;
+        final message = error is Map ? error['message']?.toString() : null;
+        throw FirebaseBackendException(
+          _friendlyError(message ?? 'Firebase request failed.'),
+        );
+      }
+      if (decoded is! List) {
+        throw const FirebaseBackendException(
+          'Firebase returned an invalid query response.',
+        );
+      }
+      return decoded
+          .whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .toList();
+    } on IOException catch (error) {
+      throw FirebaseBackendException('Could not reach Firebase: $error');
     }
   }
 

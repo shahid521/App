@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../sample_data.dart';
 import '../services/firebase_backend.dart';
+import '../services/offline_quiz_cache.dart';
 import '../theme.dart';
 import '../widgets/ui_helpers.dart';
 import 'quiz_screen.dart';
@@ -11,12 +12,14 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({
     required this.questions,
     required this.backend,
+    required this.offlineQuizCache,
     required this.onOpenAdmin,
     super.key,
   });
 
   final Map<String, List<QuizQuestion>> questions;
   final FirebaseBackend backend;
+  final OfflineQuizCacheService offlineQuizCache;
   final VoidCallback onOpenAdmin;
 
   static const _questionLanguages = {
@@ -34,7 +37,56 @@ class HomeScreen extends StatelessWidget {
     if (backend.isConfigured) {
       try {
         subjectQuestions = await backend.listQuestions(subject.name);
+        if (subjectQuestions.isEmpty) {
+          final cached = await offlineQuizCache.loadQuizOffline(subject.name);
+          if (cached.isNotEmpty) {
+            subjectQuestions = cached;
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Using the cached offline quiz.')),
+              );
+            }
+          }
+        }
       } on FirebaseBackendException catch (error) {
+        try {
+          subjectQuestions = await offlineQuizCache.loadQuizOffline(
+            subject.name,
+          );
+          if (subjectQuestions.isEmpty) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    '${error.message} No offline quiz is cached for '
+                    '${subject.name}.',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Firebase unavailable; using the offline quiz.'),
+              ),
+            );
+          }
+        } on OfflineQuizCacheException catch (cacheError) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '${error.message} Offline quiz unavailable: '
+                  '${cacheError.message}',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+      } on OfflineQuizCacheException catch (error) {
         if (context.mounted) {
           ScaffoldMessenger.of(
             context,
@@ -71,11 +123,35 @@ class HomeScreen extends StatelessWidget {
               );
               return;
             }
-            await backend.saveQuizResult(
-              subject: subject.name,
-              correct: correct,
-              total: total,
-            );
+            try {
+              await backend.saveQuizResult(
+                subject: subject.name,
+                correct: correct,
+                total: total,
+              );
+            } on FirebaseBackendException catch (firebaseError) {
+              try {
+                await backend.uploadRankResult(
+                  subject: subject.name,
+                  correct: correct,
+                  total: total,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Firebase save failed; rank result backed up to Drive.',
+                      ),
+                    ),
+                  );
+                }
+              } on FirebaseBackendException catch (driveError) {
+                throw FirebaseBackendException(
+                  'Firebase save failed (${firebaseError.message}); Drive '
+                  'backup also failed (${driveError.message}).',
+                );
+              }
+            }
           },
         ),
       ),
