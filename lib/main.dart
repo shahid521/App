@@ -7,6 +7,7 @@ import 'screens/admin_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/ranks_screen.dart';
+import 'services/google_drive_backup.dart';
 import 'theme.dart';
 import 'widgets/app_navigation_bar.dart';
 
@@ -25,10 +26,12 @@ class _KankorAppState extends State<KankorApp> {
   int _selectedTab = 0;
   final Map<String, List<QuizQuestion>> _questions = createSampleQuestions();
   final FirebaseBackend _backend = FirebaseBackend();
+  final GoogleDriveBackupService _driveBackup = GoogleDriveBackupService();
 
   @override
   void dispose() {
     _backend.dispose();
+    _driveBackup.dispose();
     super.dispose();
   }
 
@@ -52,7 +55,11 @@ class _KankorAppState extends State<KankorApp> {
               onOpenAdmin: () => setState(() => _selectedTab = 3),
             ),
             RanksScreen(backend: _backend),
-            ProfileScreen(backend: _backend),
+            ProfileScreen(
+              backend: _backend,
+              questions: _questions,
+              driveBackup: _driveBackup,
+            ),
             AdminScreen(
               questionsBySubject: _questions,
               backend: _backend,

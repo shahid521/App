@@ -10,12 +10,14 @@ class FirebaseBackend extends ChangeNotifier {
     HttpClient? httpClient,
     String apiKey = _defaultApiKey,
     String projectId = _defaultProjectId,
-  })  : _httpClient = httpClient ?? HttpClient(),
-        _apiKey = apiKey,
-        _projectId = projectId;
+  }) : _httpClient = httpClient ?? HttpClient(),
+       _apiKey = apiKey,
+       _projectId = projectId;
 
   static const _defaultApiKey = String.fromEnvironment('FIREBASE_API_KEY');
-  static const _defaultProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
+  static const _defaultProjectId = String.fromEnvironment(
+    'FIREBASE_PROJECT_ID',
+  );
 
   final HttpClient _httpClient;
   final String _apiKey;
@@ -59,10 +61,7 @@ class FirebaseBackend extends ChangeNotifier {
     await _writeProfile(displayName.trim());
   }
 
-  Future<void> signIn({
-    required String email,
-    required String password,
-  }) async {
+  Future<void> signIn({required String email, required String password}) async {
     _requireConfiguration();
     final response = await _request(
       _authUri('accounts:signInWithPassword'),
@@ -86,14 +85,15 @@ class FirebaseBackend extends ChangeNotifier {
 
   Future<List<QuizQuestion>> listQuestions(String subject) async {
     final documents = await _listDocuments('questions');
-    final questions = documents
-        .where(
-          (document) =>
-              _readString(_documentFields(document), 'subject') == subject,
-        )
-        .map(_questionFromDocument)
-        .toList()
-      ..sort((a, b) => a.topic.compareTo(b.topic));
+    final questions =
+        documents
+            .where(
+              (document) =>
+                  _readString(_documentFields(document), 'subject') == subject,
+            )
+            .map(_questionFromDocument)
+            .toList()
+          ..sort((a, b) => a.topic.compareTo(b.topic));
     return questions;
   }
 
@@ -110,9 +110,7 @@ class FirebaseBackend extends ChangeNotifier {
       uri,
       method: question.id == null ? 'POST' : 'PATCH',
       authenticated: true,
-      body: {
-        'fields': _questionFields(subject, question),
-      },
+      body: {'fields': _questionFields(subject, question)},
     );
     notifyListeners();
     return question.copyWith(id: id);
@@ -176,17 +174,18 @@ class FirebaseBackend extends ChangeNotifier {
       entry['quizzes'] = (entry['quizzes'] as int) + 1;
     }
 
-    final entries = totals.entries
-        .map(
-          (entry) => LeaderboardEntry(
-            userId: entry.key,
-            displayName: entry.value['displayName'] as String,
-            xp: entry.value['xp'] as int,
-            quizzes: entry.value['quizzes'] as int,
-          ),
-        )
-        .toList()
-      ..sort((a, b) => b.xp.compareTo(a.xp));
+    final entries =
+        totals.entries
+            .map(
+              (entry) => LeaderboardEntry(
+                userId: entry.key,
+                displayName: entry.value['displayName'] as String,
+                xp: entry.value['xp'] as int,
+                quizzes: entry.value['quizzes'] as int,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => b.xp.compareTo(a.xp));
     return entries;
   }
 
@@ -221,8 +220,8 @@ class FirebaseBackend extends ChangeNotifier {
       if (page is List) {
         documents.addAll(
           page.whereType<Map>().map(
-                (document) => Map<String, dynamic>.from(document),
-              ),
+            (document) => Map<String, dynamic>.from(document),
+          ),
         );
       }
       pageToken = response['nextPageToken'] as String?;
@@ -232,49 +231,83 @@ class FirebaseBackend extends ChangeNotifier {
 
   QuizQuestion _questionFromDocument(Map<String, dynamic> document) {
     final fields = _documentFields(document);
-    final answerValue = fields['answers'];
-    final arrayValue = answerValue is Map
-        ? Map<String, dynamic>.from(answerValue)['arrayValue']
-        : null;
-    final values = arrayValue is Map
-        ? (Map<String, dynamic>.from(arrayValue)['values'] as List? ?? const [])
-        : const [];
-    final answers = values
-        .whereType<Map>()
-        .map((value) => Map<String, dynamic>.from(value)['stringValue'])
-        .whereType<String>()
-        .toList();
+    final translationsValue = fields['translations'];
+    final translationFields =
+        translationsValue is Map && translationsValue['mapValue'] is Map
+        ? Map<String, dynamic>.from(
+            (translationsValue['mapValue'] as Map)['fields'] as Map? ?? {},
+          )
+        : <String, dynamic>{};
+    final translations = <String, QuestionTranslation>{};
+    for (final entry in translationFields.entries) {
+      final value = entry.value;
+      if (value is! Map || value['mapValue'] is! Map) continue;
+      final localizedFields = Map<String, dynamic>.from(
+        (value['mapValue'] as Map)['fields'] as Map? ?? {},
+      );
+      translations[entry.key] = QuestionTranslation(
+        topic: _readString(localizedFields, 'topic'),
+        prompt: _readString(localizedFields, 'prompt'),
+        answers: _readStrings(localizedFields, 'answers'),
+        explanation: _readString(localizedFields, 'explanation'),
+      );
+    }
     final name = document['name'] as String? ?? '';
     return QuizQuestion(
       id: name.split('/').last,
       topic: _readString(fields, 'topic'),
       prompt: _readString(fields, 'prompt'),
-      answers: answers,
+      answers: _readStrings(fields, 'answers'),
       correctIndex: _readInt(fields, 'correctIndex'),
       explanation: _readString(fields, 'explanation'),
+      translations: translations,
     );
   }
 
-  Map<String, dynamic> _questionFields(
-    String subject,
-    QuizQuestion question,
-  ) =>
-      {
-        'subject': _stringValue(subject),
-        'topic': _stringValue(question.topic),
-        'prompt': _stringValue(question.prompt),
-        'answers': {
-          'arrayValue': {
-            'values':
-                question.answers.map((answer) => _stringValue(answer)).toList(),
+  List<String> _readStrings(Map<String, dynamic> fields, String name) {
+    final value = fields[name];
+    final arrayValue = value is Map ? value['arrayValue'] : null;
+    final values = arrayValue is Map
+        ? arrayValue['values'] as List? ?? const []
+        : const [];
+    return values
+        .whereType<Map>()
+        .map((item) => item['stringValue'])
+        .whereType<String>()
+        .toList();
+  }
+
+  Map<String, dynamic> _questionFields(String subject, QuizQuestion question) {
+    final translations = <String, dynamic>{};
+    for (final entry in question.translations.entries) {
+      translations[entry.key] = {
+        'mapValue': {
+          'fields': {
+            'topic': _stringValue(entry.value.topic),
+            'prompt': _stringValue(entry.value.prompt),
+            'answers': _arrayValue(entry.value.answers),
+            'explanation': _stringValue(entry.value.explanation),
           },
         },
-        'correctIndex': _integerValue(question.correctIndex),
-        'explanation': _stringValue(question.explanation),
-        'updatedAt': {
-          'timestampValue': DateTime.now().toUtc().toIso8601String(),
-        },
       };
+    }
+    return {
+      'subject': _stringValue(subject),
+      'topic': _stringValue(question.topic),
+      'prompt': _stringValue(question.prompt),
+      'answers': _arrayValue(question.answers),
+      'correctIndex': _integerValue(question.correctIndex),
+      'explanation': _stringValue(question.explanation),
+      'translations': {
+        'mapValue': {'fields': translations},
+      },
+      'updatedAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
+    };
+  }
+
+  Map<String, dynamic> _arrayValue(List<String> values) => {
+    'arrayValue': {'values': values.map(_stringValue).toList()},
+  };
 
   Map<String, dynamic> _documentFields(Map<String, dynamic> document) {
     final fields = document['fields'];
@@ -294,14 +327,15 @@ class FirebaseBackend extends ChangeNotifier {
 
   Map<String, dynamic> _stringValue(String value) => {'stringValue': value};
 
-  Map<String, dynamic> _integerValue(int value) =>
-      {'integerValue': value.toString()};
+  Map<String, dynamic> _integerValue(int value) => {
+    'integerValue': value.toString(),
+  };
 
   Uri _authUri(String endpoint) => Uri.https(
-        'identitytoolkit.googleapis.com',
-        '/v1/$endpoint',
-        {'key': _apiKey},
-      );
+    'identitytoolkit.googleapis.com',
+    '/v1/$endpoint',
+    {'key': _apiKey},
+  );
 
   Uri _firestoreUri(String path, [Map<String, String> query = const {}]) =>
       Uri.https(
@@ -350,8 +384,7 @@ class FirebaseBackend extends ChangeNotifier {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final error = data['error'];
-        final message =
-            error is Map ? error['message']?.toString() : null;
+        final message = error is Map ? error['message']?.toString() : null;
         throw FirebaseBackendException(
           _friendlyError(message ?? 'Firebase request failed.'),
         );
@@ -366,14 +399,12 @@ class FirebaseBackend extends ChangeNotifier {
 
   Future<void> _refreshSession() async {
     final request = await _httpClient.postUrl(
-      Uri.https(
-        'securetoken.googleapis.com',
-        '/v1/token',
-        {'key': _apiKey},
-      ),
+      Uri.https('securetoken.googleapis.com', '/v1/token', {'key': _apiKey}),
     );
-    request.headers.contentType =
-        ContentType('application', 'x-www-form-urlencoded');
+    request.headers.contentType = ContentType(
+      'application',
+      'x-www-form-urlencoded',
+    );
     request.write(
       'grant_type=refresh_token&refresh_token='
       '${Uri.encodeQueryComponent(_refreshToken!)}',
@@ -397,10 +428,7 @@ class FirebaseBackend extends ChangeNotifier {
     _refreshToken = data['refresh_token'] as String? ?? _refreshToken;
   }
 
-  void _setSession(
-    Map<String, dynamic> response, {
-    String displayName = '',
-  }) {
+  void _setSession(Map<String, dynamic> response, {String displayName = ''}) {
     final id = response['localId'] as String?;
     final token = response['idToken'] as String?;
     if (id == null || token == null) {
@@ -413,7 +441,8 @@ class FirebaseBackend extends ChangeNotifier {
     _user = FirebaseUser(
       id: id,
       email: response['email'] as String? ?? '',
-      displayName: response['displayName'] as String? ??
+      displayName:
+          response['displayName'] as String? ??
           (displayName.isNotEmpty
               ? displayName
               : (response['email'] as String? ?? '').split('@').first),
@@ -421,18 +450,17 @@ class FirebaseBackend extends ChangeNotifier {
   }
 
   String _friendlyError(String message) => switch (message) {
-        'EMAIL_EXISTS' => 'An account already uses this email.',
-        'INVALID_LOGIN_CREDENTIALS' ||
-        'EMAIL_NOT_FOUND' ||
-        'INVALID_PASSWORD' =>
-          'Email or password is incorrect.',
-        'WEAK_PASSWORD' => 'Use a password with at least 6 characters.',
-        'OPERATION_NOT_ALLOWED' =>
-          'Enable Email/Password sign-in in Firebase Authentication.',
-        'PERMISSION_DENIED' =>
-          'Firestore rules denied this action. Check the user role and rules.',
-        _ => message.replaceAll('_', ' ').toLowerCase(),
-      };
+    'EMAIL_EXISTS' => 'An account already uses this email.',
+    'INVALID_LOGIN_CREDENTIALS' ||
+    'EMAIL_NOT_FOUND' ||
+    'INVALID_PASSWORD' => 'Email or password is incorrect.',
+    'WEAK_PASSWORD' => 'Use a password with at least 6 characters.',
+    'OPERATION_NOT_ALLOWED' =>
+      'Enable Email/Password sign-in in Firebase Authentication.',
+    'PERMISSION_DENIED' =>
+      'Firestore rules denied this action. Check the user role and rules.',
+    _ => message.replaceAll('_', ' ').toLowerCase(),
+  };
 
   void _requireConfiguration() {
     if (!isConfigured) {

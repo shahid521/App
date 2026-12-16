@@ -17,7 +17,7 @@ class AdminScreen extends StatefulWidget {
   final Map<String, List<QuizQuestion>> questionsBySubject;
   final FirebaseBackend backend;
   final void Function(String subject, List<QuizQuestion> questions)
-      onQuestionsChanged;
+  onQuestionsChanged;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -95,13 +95,16 @@ class _AdminScreenState extends State<AdminScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF376A)),
-              child: const Text('Delete')),
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFFF376A),
+            ),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
@@ -125,8 +128,9 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -136,11 +140,12 @@ class _AdminScreenState extends State<AdminScreen> {
       children: [
         const Eyebrow('Admin', color: violet),
         const SizedBox(height: 5),
-        Text('Question manager',
-            style: Theme.of(context)
-                .textTheme
-                .headlineMedium
-                ?.copyWith(fontWeight: FontWeight.w900)),
+        Text(
+          'Question manager',
+          style: Theme.of(
+            context,
+          ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
+        ),
         const SizedBox(height: 23),
         Row(
           children: [
@@ -168,8 +173,11 @@ class _AdminScreenState extends State<AdminScreen> {
                   setState(() => _selectedSubject = subject.name);
                   _loadQuestions();
                 },
-                avatar: Icon(subject.icon,
-                    color: selected ? Colors.white : subject.color, size: 17),
+                avatar: Icon(
+                  subject.icon,
+                  color: selected ? Colors.white : subject.color,
+                  size: 17,
+                ),
                 label: Text(subject.name),
                 labelStyle: TextStyle(
                   color: selected ? Colors.white : muted,
@@ -178,9 +186,11 @@ class _AdminScreenState extends State<AdminScreen> {
                 backgroundColor: panel,
                 selectedColor: const Color(0xFF392858),
                 side: BorderSide(
-                    color: selected ? violet : const Color(0xFF393746)),
+                  color: selected ? violet : const Color(0xFF393746),
+                ),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
+                  borderRadius: BorderRadius.circular(16),
+                ),
               );
             },
           ),
@@ -193,11 +203,17 @@ class _AdminScreenState extends State<AdminScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_selectedSubject,
-                      style: const TextStyle(
-                          fontSize: 21, fontWeight: FontWeight.w900)),
-                  Text('${_questions.length} questions, newest first',
-                      style: const TextStyle(color: muted, fontSize: 12)),
+                  Text(
+                    _selectedSubject,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    '${_questions.length} questions, newest first',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
                 ],
               ),
             ),
@@ -220,14 +236,21 @@ class _AdminScreenState extends State<AdminScreen> {
               padding: const EdgeInsets.all(22),
               child: Column(
                 children: [
-                  const Icon(Icons.library_books_outlined,
-                      size: 34, color: muted),
+                  const Icon(
+                    Icons.library_books_outlined,
+                    size: 34,
+                    color: muted,
+                  ),
                   const SizedBox(height: 9),
-                  const Text('No questions yet',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  const Text(
+                    'No questions yet',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                   const SizedBox(height: 4),
-                  const Text('Add a question to get started.',
-                      style: TextStyle(color: muted)),
+                  const Text(
+                    'Add a question to get started.',
+                    style: TextStyle(color: muted),
+                  ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => _editQuestion(),
@@ -265,11 +288,13 @@ class _AdminScreenState extends State<AdminScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Subjects'),
         content: const Text(
-            'The subject list is sample data for now. Add and edit subjects when the backend is connected.'),
+          'The subject list is sample data for now. Add and edit subjects when the backend is connected.',
+        ),
         actions: [
           FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Got it')),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
         ],
       ),
     );
@@ -299,17 +324,22 @@ class _QuestionCard extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: violet.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Text(question.topic,
-                      style: const TextStyle(
-                          color: Color(0xFFD8C6FF),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700)),
+                  child: Text(
+                    question.topic,
+                    style: const TextStyle(
+                      color: Color(0xFFD8C6FF),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
                 const Spacer(),
                 IconButton(
@@ -326,9 +356,10 @@ class _QuestionCard extends StatelessWidget {
                 ),
               ],
             ),
-            Text(question.prompt,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w800, height: 1.4)),
+            Text(
+              question.prompt,
+              style: const TextStyle(fontWeight: FontWeight.w800, height: 1.4),
+            ),
             const SizedBox(height: 9),
             for (var index = 0; index < question.answers.length; index++)
               Padding(
@@ -363,145 +394,245 @@ class _QuestionEditor extends StatefulWidget {
 }
 
 class _QuestionEditorState extends State<_QuestionEditor> {
-  late final TextEditingController _topicController;
-  late final TextEditingController _promptController;
-  late final TextEditingController _explanationController;
-  late final List<TextEditingController> _answerControllers;
+  static const _languages = {
+    'en': 'English',
+    'fa': 'Persian',
+    'ps': 'Pashto',
+    'prs': 'Dari',
+  };
+
+  late final Map<String, _QuestionLanguageDraft> _drafts;
+  String _selectedLanguage = 'en';
   int _correctIndex = 0;
   final _formKey = GlobalKey<FormState>();
+
+  _QuestionLanguageDraft get _draft => _drafts[_selectedLanguage]!;
 
   @override
   void initState() {
     super.initState();
     final question = widget.question;
-    _topicController = TextEditingController(text: question?.topic ?? '');
-    _promptController = TextEditingController(text: question?.prompt ?? '');
-    _explanationController =
-        TextEditingController(text: question?.explanation ?? '');
-    _answerControllers = List.generate(
-      4,
-      (index) => TextEditingController(
-        text: question != null && index < question.answers.length
-            ? question.answers[index]
-            : '',
-      ),
-    );
+    _drafts = {
+      for (final language in _languages.keys)
+        language: _QuestionLanguageDraft(
+          translation: language == 'en'
+              ? QuestionTranslation(
+                  topic: question?.topic ?? '',
+                  prompt: question?.prompt ?? '',
+                  answers: question?.answers ?? const [],
+                  explanation: question?.explanation ?? '',
+                )
+              : question?.translations[language],
+        ),
+    };
     _correctIndex = question?.correctIndex ?? 0;
   }
 
   @override
   void dispose() {
-    _topicController.dispose();
-    _promptController.dispose();
-    _explanationController.dispose();
-    for (final controller in _answerControllers) {
-      controller.dispose();
+    for (final draft in _drafts.values) {
+      draft.dispose();
     }
     super.dispose();
   }
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
+    final english = _drafts['en']!;
+    if (!english.isComplete) {
+      setState(() => _selectedLanguage = 'en');
+      _formKey.currentState!.validate();
+      return;
+    }
+    final incompleteTranslation = _drafts.entries
+        .where((entry) => entry.key != 'en' && entry.value.hasContent)
+        .where((entry) => !entry.value.isComplete)
+        .firstOrNull;
+    if (incompleteTranslation != null) {
+      setState(() => _selectedLanguage = incompleteTranslation.key);
+      _formKey.currentState!.validate();
+      return;
+    }
+    final translations = <String, QuestionTranslation>{
+      for (final entry in _drafts.entries)
+        if (entry.key != 'en' && entry.value.hasContent)
+          entry.key: entry.value.toTranslation(),
+    };
     Navigator.of(context).pop(
       QuizQuestion(
         id: widget.question?.id,
-        topic: _topicController.text.trim(),
-        prompt: _promptController.text.trim(),
-        answers: _answerControllers
+        topic: english.topic.text.trim(),
+        prompt: english.prompt.text.trim(),
+        answers: english.answers
             .map((controller) => controller.text.trim())
             .toList(),
         correctIndex: _correctIndex,
-        explanation: _explanationController.text.trim(),
+        explanation: english.explanation.text.trim(),
+        translations: translations,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.question == null ? 'Add question' : 'Edit question'),
-      content: SizedBox(
-        width: 440,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: _topicController,
-                  decoration: const InputDecoration(labelText: 'Topic'),
-                  validator: _required,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _promptController,
-                  minLines: 2,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Question'),
-                  validator: _required,
-                ),
-                const SizedBox(height: 15),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Answers · select the correct one',
-                      style: Theme.of(context).textTheme.labelLarge),
-                ),
-                RadioGroup<int>(
-                  groupValue: _correctIndex,
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _correctIndex = value);
-                    }
-                  },
-                  child: Column(
-                    children: [
-                      for (var index = 0; index < 4; index++)
-                        Row(
-                          children: [
-                            Radio<int>(
-                              value: index,
-                              activeColor: const Color(0xFF19C995),
-                            ),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _answerControllers[index],
-                                decoration: InputDecoration(
-                                    labelText:
-                                        'Answer ${String.fromCharCode(65 + index)}'),
-                                validator: _required,
-                              ),
-                            ),
-                          ],
+    final rtl = _selectedLanguage != 'en';
+    return Directionality(
+      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+      child: AlertDialog(
+        title: Text(widget.question == null ? 'Add question' : 'Edit question'),
+        content: SizedBox(
+          width: 440,
+          child: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedLanguage,
+                    decoration: const InputDecoration(labelText: 'Language'),
+                    items: [
+                      for (final entry in _languages.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
                         ),
                     ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedLanguage = value);
+                      }
+                    },
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _explanationController,
-                  minLines: 2,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Explanation'),
-                  validator: _required,
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _draft.topic,
+                    decoration: const InputDecoration(labelText: 'Topic'),
+                    validator: _required,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _draft.prompt,
+                    minLines: 2,
+                    maxLines: 3,
+                    decoration: const InputDecoration(labelText: 'Question'),
+                    validator: _required,
+                  ),
+                  const SizedBox(height: 15),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Answers · select the correct one',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ),
+                  RadioGroup<int>(
+                    groupValue: _correctIndex,
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _correctIndex = value);
+                      }
+                    },
+                    child: Column(
+                      children: [
+                        for (var index = 0; index < 4; index++)
+                          Row(
+                            children: [
+                              Radio<int>(
+                                value: index,
+                                activeColor: const Color(0xFF19C995),
+                              ),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _draft.answers[index],
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        'Answer ${String.fromCharCode(65 + index)}',
+                                  ),
+                                  validator: _required,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _draft.explanation,
+                    minLines: 2,
+                    maxLines: 3,
+                    decoration: const InputDecoration(labelText: 'Explanation'),
+                    validator: _required,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
+        actions: [
+          TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
-        FilledButton(
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
             onPressed: _save,
             style: FilledButton.styleFrom(backgroundColor: violet),
-            child: const Text('Save question')),
-      ],
+            child: const Text('Save question'),
+          ),
+        ],
+      ),
     );
   }
 
   String? _required(String? value) =>
       value == null || value.trim().isEmpty ? 'Required' : null;
+}
+
+class _QuestionLanguageDraft {
+  _QuestionLanguageDraft({QuestionTranslation? translation})
+    : topic = TextEditingController(text: translation?.topic ?? ''),
+      prompt = TextEditingController(text: translation?.prompt ?? ''),
+      answers = List.generate(
+        4,
+        (index) => TextEditingController(
+          text: translation != null && index < translation.answers.length
+              ? translation.answers[index]
+              : '',
+        ),
+      ),
+      explanation = TextEditingController(text: translation?.explanation ?? '');
+
+  final TextEditingController topic;
+  final TextEditingController prompt;
+  final List<TextEditingController> answers;
+  final TextEditingController explanation;
+
+  bool get hasContent =>
+      topic.text.trim().isNotEmpty ||
+      prompt.text.trim().isNotEmpty ||
+      answers.any((answer) => answer.text.trim().isNotEmpty) ||
+      explanation.text.trim().isNotEmpty;
+
+  bool get isComplete =>
+      topic.text.trim().isNotEmpty &&
+      prompt.text.trim().isNotEmpty &&
+      answers.every((answer) => answer.text.trim().isNotEmpty) &&
+      explanation.text.trim().isNotEmpty;
+
+  QuestionTranslation toTranslation() => QuestionTranslation(
+    topic: topic.text.trim(),
+    prompt: prompt.text.trim(),
+    answers: answers.map((answer) => answer.text.trim()).toList(),
+    explanation: explanation.text.trim(),
+  );
+
+  void dispose() {
+    topic.dispose();
+    prompt.dispose();
+    for (final answer in answers) {
+      answer.dispose();
+    }
+    explanation.dispose();
+  }
 }
