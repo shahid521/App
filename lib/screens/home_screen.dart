@@ -19,21 +19,35 @@ class HomeScreen extends StatelessWidget {
   final FirebaseBackend backend;
   final VoidCallback onOpenAdmin;
 
+  static const _questionLanguages = {
+    'en': 'English',
+    'fa': 'Persian',
+    'ps': 'Pashto',
+    'prs': 'Dari',
+  };
+
   Future<void> _openQuiz(BuildContext context, StudySubject subject) async {
+    final language = await _chooseLanguage(context);
+    if (language == null || !context.mounted) return;
+
     List<QuizQuestion> subjectQuestions;
     if (backend.isConfigured) {
       try {
         subjectQuestions = await backend.listQuestions(subject.name);
       } on FirebaseBackendException catch (error) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(error.message)));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(error.message)));
         }
         return;
       }
     } else {
       subjectQuestions = questions[subject.name] ?? const <QuizQuestion>[];
     }
+    subjectQuestions = subjectQuestions
+        .map((question) => question.localized(language))
+        .toList();
     if (!context.mounted) return;
     if (subjectQuestions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -46,12 +60,14 @@ class HomeScreen extends StatelessWidget {
         builder: (_) => QuizScreen(
           subject: subject,
           questions: subjectQuestions,
+          language: language,
           onCompleted: (correct, total) async {
             if (!backend.isConfigured) return;
             if (!backend.isSignedIn) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                    content: Text('Sign in from Profile to save your score.')),
+                  content: Text('Sign in from Profile to save your score.'),
+                ),
               );
               return;
             }
@@ -66,10 +82,55 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  Future<String?> _chooseLanguage(BuildContext context) {
+    var selectedLanguage = 'en';
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Choose question language'),
+          content: RadioGroup<String>(
+            groupValue: selectedLanguage,
+            onChanged: (value) {
+              if (value != null) {
+                setDialogState(() => selectedLanguage = value);
+              }
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final entry in _questionLanguages.entries)
+                  RadioListTile<String>(
+                    value: entry.key,
+                    title: Text(entry.value),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, selectedLanguage),
+              child: const Text('Start quiz'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final columns = width >= 760 ? 3 : width >= 520 ? 2 : 1;
+    final columns = width >= 760
+        ? 3
+        : width >= 520
+        ? 2
+        : 1;
 
     return CustomScrollView(
       slivers: [
@@ -86,15 +147,20 @@ class HomeScreen extends StatelessWidget {
                       color: violet.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(Icons.school_rounded,
-                        color: violet, size: 27),
+                    child: const Icon(
+                      Icons.school_rounded,
+                      color: violet,
+                      size: 27,
+                    ),
                   ),
                   const SizedBox(width: 11),
                   const Text.rich(
                     TextSpan(
                       text: 'Kankor ',
-                      style:
-                          TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
                       children: [
                         TextSpan(
                           text: 'Pro',
@@ -116,52 +182,56 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 28),
               const Eyebrow('Choose a subject'),
               const SizedBox(height: 14),
-              ...List.generate(
-                (studySubjects.length / columns).ceil(),
-                (row) {
-                  final start = row * columns;
-                  final end =
-                      (start + columns).clamp(0, studySubjects.length).toInt();
-                  final subjects = studySubjects.sublist(start, end);
-                  return Padding(
-                    padding: EdgeInsets.only(
-                        bottom: row == (studySubjects.length / columns).ceil() - 1
-                            ? 0
-                            : 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (var index = 0; index < columns; index++) ...[
-                          if (index > 0) const SizedBox(width: 12),
-                          Expanded(
-                            child: index < subjects.length
-                                ? _SubjectCard(
-                                    subject: subjects[index],
-                                    onTap: () =>
-                                        _openQuiz(context, subjects[index]),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
+              ...List.generate((studySubjects.length / columns).ceil(), (row) {
+                final start = row * columns;
+                final end = (start + columns)
+                    .clamp(0, studySubjects.length)
+                    .toInt();
+                final subjects = studySubjects.sublist(start, end);
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: row == (studySubjects.length / columns).ceil() - 1
+                        ? 0
+                        : 12,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var index = 0; index < columns; index++) ...[
+                        if (index > 0) const SizedBox(width: 12),
+                        Expanded(
+                          child: index < subjects.length
+                              ? _SubjectCard(
+                                  subject: subjects[index],
+                                  onTap: () =>
+                                      _openQuiz(context, subjects[index]),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                       ],
-                    ),
-                  );
-                },
-              ),
+                    ],
+                  ),
+                );
+              }),
               const SizedBox(height: 20),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      const Icon(Icons.local_fire_department_rounded,
-                          color: Color(0xFFFF8A28), size: 24),
+                      const Icon(
+                        Icons.local_fire_department_rounded,
+                        color: Color(0xFFFF8A28),
+                        size: 24,
+                      ),
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
                           'A little practice every day adds up.',
                           style: TextStyle(
-                              color: muted, fontWeight: FontWeight.w600),
+                            color: muted,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       TextButton(
@@ -199,22 +269,27 @@ class _WelcomeCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(25),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x554F27A0), offset: Offset(0, 7), blurRadius: 0),
+            color: Color(0x554F27A0),
+            offset: Offset(0, 7),
+            blurRadius: 0,
+          ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Eyebrow('Kankor entrance exam practice',
-              color: Color(0xFFE2D3FF)),
+          const Eyebrow(
+            'Kankor entrance exam practice',
+            color: Color(0xFFE2D3FF),
+          ),
           const SizedBox(height: 12),
           Text(
             'Get ready for Kankor,\none round at a time.',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  height: 1.12,
-                  fontWeight: FontWeight.w900,
-                ),
+              color: Colors.white,
+              height: 1.12,
+              fontWeight: FontWeight.w900,
+            ),
           ),
           const SizedBox(height: 17),
           Wrap(
@@ -223,9 +298,13 @@ class _WelcomeCard extends StatelessWidget {
             children: const [
               _FeaturePill(icon: Icons.quiz_outlined, text: '5 questions'),
               _FeaturePill(
-                  icon: Icons.favorite_rounded, text: '5 hearts to spare'),
+                icon: Icons.favorite_rounded,
+                text: '5 hearts to spare',
+              ),
               _FeaturePill(
-                  icon: Icons.lightbulb_outline, text: 'Answer explanations'),
+                icon: Icons.lightbulb_outline,
+                text: 'Answer explanations',
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -235,8 +314,10 @@ class _WelcomeCard extends StatelessWidget {
               backgroundColor: Colors.white,
               foregroundColor: const Color(0xFF6035C8),
             ),
-            child: const Text('Start practicing',
-                style: TextStyle(fontWeight: FontWeight.w900)),
+            child: const Text(
+              'Start practicing',
+              style: TextStyle(fontWeight: FontWeight.w900),
+            ),
           ),
         ],
       ),
@@ -252,24 +333,27 @@ class _FeaturePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(20),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: Colors.white),
+        const SizedBox(width: 6),
+        Text(
+          text,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: Colors.white),
-            const SizedBox(width: 6),
-            Text(text,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700)),
-          ],
-        ),
-      );
+      ],
+    ),
+  );
 }
 
 class _SubjectCard extends StatelessWidget {
@@ -295,25 +379,29 @@ class _SubjectCard extends StatelessWidget {
                   color: subject.color.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(15),
                 ),
-                child:
-                    Icon(subject.icon, color: subject.color, size: 25),
+                child: Icon(subject.icon, color: subject.color, size: 25),
               ),
               const SizedBox(width: 13),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(subject.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w900)),
+                    Text(
+                      subject.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    Text(subject.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            const TextStyle(color: muted, fontSize: 12)),
+                    Text(
+                      subject.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
                   ],
                 ),
               ),

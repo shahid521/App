@@ -10,12 +10,13 @@ class GoogleDriveBackupService {
     HttpClient? httpClient,
     GoogleSignIn? googleSignIn,
     String serverClientId = _defaultServerClientId,
-  })  : _httpClient = httpClient ?? HttpClient(),
-        _googleSignIn = googleSignIn ?? GoogleSignIn.instance,
-        _serverClientId = serverClientId;
+  }) : _httpClient = httpClient ?? HttpClient(),
+       _googleSignIn = googleSignIn ?? GoogleSignIn.instance,
+       _serverClientId = serverClientId;
 
-  static const _defaultServerClientId =
-      String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
+  static const _defaultServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+  );
   static const _driveAppDataScope =
       'https://www.googleapis.com/auth/drive.appdata';
   static const _backupFileName = 'kankor-pro-backup.json';
@@ -29,25 +30,32 @@ class GoogleDriveBackupService {
   static Map<String, Object> createBackupPayload(
     Map<String, List<QuizQuestion>> questions, {
     DateTime? exportedAt,
-  }) =>
-      {
-        'formatVersion': 1,
-        'exportedAt':
-            (exportedAt ?? DateTime.now()).toUtc().toIso8601String(),
-        'questions': [
-          for (final subject in questions.keys.toList()..sort())
-            for (final question in questions[subject]!)
-              {
-                'subject': subject,
-                'id': question.id,
-                'topic': question.topic,
-                'prompt': question.prompt,
-                'answers': question.answers,
-                'correctIndex': question.correctIndex,
-                'explanation': question.explanation,
-              },
-        ],
-      };
+  }) => {
+    'formatVersion': 1,
+    'exportedAt': (exportedAt ?? DateTime.now()).toUtc().toIso8601String(),
+    'questions': [
+      for (final subject in questions.keys.toList()..sort())
+        for (final question in questions[subject]!)
+          {
+            'subject': subject,
+            'id': question.id,
+            'topic': question.topic,
+            'prompt': question.prompt,
+            'answers': question.answers,
+            'correctIndex': question.correctIndex,
+            'explanation': question.explanation,
+            'translations': {
+              for (final entry in question.translations.entries)
+                entry.key: {
+                  'topic': entry.value.topic,
+                  'prompt': entry.value.prompt,
+                  'answers': entry.value.answers,
+                  'explanation': entry.value.explanation,
+                },
+            },
+          },
+    ],
+  };
 
   Future<void> backupQuestions(
     Map<String, List<QuizQuestion>> questions,
@@ -67,13 +75,18 @@ class GoogleDriveBackupService {
       final account = await _googleSignIn.authenticate(
         scopeHint: const [_driveAppDataScope],
       );
-      final authorization = await account.authorizationClient
-              .authorizationForScopes(const [_driveAppDataScope]) ??
-          await account.authorizationClient
-              .authorizeScopes(const [_driveAppDataScope]);
+      final authorization =
+          await account.authorizationClient.authorizationForScopes(const [
+            _driveAppDataScope,
+          ]) ??
+          await account.authorizationClient.authorizeScopes(const [
+            _driveAppDataScope,
+          ]);
 
       final payload = jsonEncode(createBackupPayload(questions));
-      final existingFileId = await _findExistingBackup(authorization.accessToken);
+      final existingFileId = await _findExistingBackup(
+        authorization.accessToken,
+      );
       await _uploadBackup(
         authorization.accessToken,
         payload,
@@ -127,11 +140,13 @@ class GoogleDriveBackupService {
       );
       request.write('--$_boundary\r\n');
       request.write('Content-Type: application/json; charset=UTF-8\r\n\r\n');
-      request.write(jsonEncode({
-        'name': _backupFileName,
-        'mimeType': 'application/json',
-        'parents': ['appDataFolder'],
-      }));
+      request.write(
+        jsonEncode({
+          'name': _backupFileName,
+          'mimeType': 'application/json',
+          'parents': ['appDataFolder'],
+        }),
+      );
       request.write('\r\n');
       request.write('--$_boundary\r\n');
       request.write('Content-Type: application/json; charset=UTF-8\r\n\r\n');
@@ -142,9 +157,7 @@ class GoogleDriveBackupService {
     final response = await request.close();
     final text = await utf8.decoder.bind(response).join();
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw DriveBackupException(
-        _driveErrorMessage(text, response.statusCode),
-      );
+      throw DriveBackupException(_driveErrorMessage(text, response.statusCode));
     }
   }
 
@@ -154,9 +167,7 @@ class GoogleDriveBackupService {
     final response = await request.close();
     final text = await utf8.decoder.bind(response).join();
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw DriveBackupException(
-        _driveErrorMessage(text, response.statusCode),
-      );
+      throw DriveBackupException(_driveErrorMessage(text, response.statusCode));
     }
     return Map<String, dynamic>.from(jsonDecode(text) as Map);
   }

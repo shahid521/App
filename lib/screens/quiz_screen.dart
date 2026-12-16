@@ -9,12 +9,14 @@ class QuizScreen extends StatefulWidget {
     required this.subject,
     required this.questions,
     required this.onCompleted,
+    this.language = 'en',
     super.key,
   });
 
   final StudySubject subject;
   final List<QuizQuestion> questions;
   final Future<void> Function(int correct, int total) onCompleted;
+  final String language;
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
@@ -73,39 +75,51 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Close quiz',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close_rounded),
-        ),
-        title: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: LinearProgressIndicator(
-            value: _finished ? 1 : (_questionIndex + 1) / widget.questions.length,
-            minHeight: 9,
-            backgroundColor: panelRaised,
-            color: violet,
+    return Directionality(
+      textDirection: widget.language == 'en'
+          ? TextDirection.ltr
+          : TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Close quiz',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
           ),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 20),
-            child: Row(
-              children: [
-                const Icon(Icons.favorite_rounded,
-                    color: Color(0xFFFF376A), size: 19),
-                const SizedBox(width: 5),
-                Text('$_hearts',
-                    style: const TextStyle(fontWeight: FontWeight.w900)),
-              ],
+          title: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: _finished
+                  ? 1
+                  : (_questionIndex + 1) / widget.questions.length,
+              minHeight: 9,
+              backgroundColor: panelRaised,
+              color: violet,
             ),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: _finished ? _buildResults(context) : _buildQuestion(context),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 20),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.favorite_rounded,
+                    color: Color(0xFFFF376A),
+                    size: 19,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '$_hearts',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: _finished ? _buildResults(context) : _buildQuestion(context),
+        ),
       ),
     );
   }
@@ -127,9 +141,9 @@ class _QuizScreenState extends State<QuizScreen> {
               Text(
                 _question.prompt,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      height: 1.25,
-                    ),
+                  fontWeight: FontWeight.w900,
+                  height: 1.25,
+                ),
               ),
               const SizedBox(height: 25),
               for (var index = 0; index < _question.answers.length; index++)
@@ -154,7 +168,8 @@ class _QuizScreenState extends State<QuizScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: PrimaryButton(
-                    label: _questionIndex + 1 == widget.questions.length ||
+                    label:
+                        _questionIndex + 1 == widget.questions.length ||
                             _hearts == 0
                         ? 'See results'
                         : 'Continue',
@@ -185,18 +200,20 @@ class _QuizScreenState extends State<QuizScreen> {
                 color: violet.withValues(alpha: 0.18),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.emoji_events_rounded,
-                  size: 48, color: violet),
+              child: const Icon(
+                Icons.emoji_events_rounded,
+                size: 48,
+                color: violet,
+              ),
             ),
             const SizedBox(height: 24),
             const Eyebrow('Round complete', color: violet),
             const SizedBox(height: 8),
             Text(
               '$percent% score',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineLarge
-                  ?.copyWith(fontWeight: FontWeight.w900),
+              style: Theme.of(
+                context,
+              ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 9),
             Text(
@@ -269,17 +286,17 @@ class _AnswerTile extends StatelessWidget {
     final color = !answered
         ? const Color(0xFF393746)
         : isCorrect
-            ? const Color(0xFF17C995)
-            : selected
-                ? const Color(0xFFFF376A)
-                : const Color(0xFF393746);
+        ? const Color(0xFF17C995)
+        : selected
+        ? const Color(0xFFFF376A)
+        : const Color(0xFF393746);
     final background = !answered
         ? panel
         : isCorrect
-            ? const Color(0xFF15362F)
-            : selected
-                ? const Color(0xFF3B202C)
-                : panel;
+        ? const Color(0xFF15362F)
+        : selected
+        ? const Color(0xFF3B202C)
+        : panel;
     final letter = String.fromCharCode(65 + index);
 
     return Material(
@@ -310,25 +327,31 @@ class _AnswerTile extends StatelessWidget {
                         isCorrect
                             ? Icons.check_rounded
                             : selected
-                                ? Icons.close_rounded
-                                : Icons.circle,
+                            ? Icons.close_rounded
+                            : Icons.circle,
                         size: 17,
                         color: color,
                       )
-                    : Text(letter,
+                    : Text(
+                        letter,
                         style: const TextStyle(
-                            color: muted, fontWeight: FontWeight.w800)),
+                          color: muted,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
               ),
               const SizedBox(width: 13),
               Expanded(
-                child: Text(text,
-                    style: TextStyle(
-                      color: answered && (selected || isCorrect)
-                          ? color
-                          : Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                    )),
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    color: answered && (selected || isCorrect)
+                        ? color
+                        : Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
               ),
             ],
           ),
@@ -351,8 +374,7 @@ class _AnswerFeedback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        correct ? const Color(0xFF19C995) : const Color(0xFFFF376A);
+    final color = correct ? const Color(0xFF19C995) : const Color(0xFFFF376A);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -366,25 +388,32 @@ class _AnswerFeedback extends StatelessWidget {
           Row(
             children: [
               Icon(
-                  correct
-                      ? Icons.check_circle_rounded
-                      : Icons.cancel_rounded,
-                  color: color,
-                  size: 20),
+                correct ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                color: color,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   correct ? 'Correct!' : 'Correct answer: $correctAnswer',
                   style: TextStyle(
-                      color: color, fontSize: 16, fontWeight: FontWeight.w900),
+                    color: color,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(explanation,
-              style: const TextStyle(
-                  color: muted, height: 1.4, fontWeight: FontWeight.w600)),
+          Text(
+            explanation,
+            style: const TextStyle(
+              color: muted,
+              height: 1.4,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
