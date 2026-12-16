@@ -1,8 +1,8 @@
 # Kankor Pro
 
-Flutter UI prototype for the Kankor exam practice app. It includes the home,
-quiz, ranks, profile, and admin question-manager screens. Questions and ranking
-data use sample data until Firebase is configured.
+Flutter Android app for Kankor exam practice. It includes the home, quiz, ranks,
+profile, and admin question-manager screens, plus a custom launcher icon.
+Questions and rankings use sample data until Firebase is configured.
 
 ## Run on Android
 
@@ -16,6 +16,20 @@ flutter run
 
 The Android Gradle project is included. Flutter writes the machine-specific
 `android/local.properties` during Android setup; it is intentionally ignored by Git.
+
+## Download a release APK
+
+Every push to `main` and manual run of the **Android APK** workflow builds a
+release APK and uploads it as the `kankor-pro-release-apk` workflow artifact.
+Open [the workflow runs](https://github.com/shahid521/App/actions/workflows/android-apk.yml),
+select a successful run, and download the artifact. You can also build locally:
+
+```sh
+flutter build apk --release
+```
+
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`. The
+workflow artifact is a debug-signed APK for testing, not a Play Store release.
 
 ## Connect Firebase
 
@@ -41,6 +55,10 @@ packages. Sign-in tokens stay in memory and users sign in again after restarting
 the app. Question writes require an `admin: true` custom claim; grant it only
 from a trusted Firebase Admin SDK environment, never from the app. Firestore
 rules are in `firestore.rules`.
+
+Quiz scores are submitted by the app, so client-side scores are not tamper-proof.
+Use trusted server-side score validation before relying on rankings for prizes
+or other consequential decisions.
 
 ## Run checks without a local Dart SDK
 
