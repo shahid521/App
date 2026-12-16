@@ -1,24 +1,96 @@
 import 'package:flutter/material.dart';
 
+import '../models.dart';
+import '../sample_data.dart';
 import '../services/firebase_backend.dart';
+import '../services/google_drive_backup.dart';
 import '../theme.dart';
 import '../widgets/ui_helpers.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({required this.backend, super.key});
+  const ProfileScreen({
+    required this.backend,
+    required this.questions,
+    required this.driveBackup,
+    super.key,
+  });
 
   final FirebaseBackend backend;
+  final Map<String, List<QuizQuestion>> questions;
+  final GoogleDriveBackupService driveBackup;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  bool _backingUp = false;
+
   Future<void> _showAuthDialog() async {
     await showDialog<void>(
       context: context,
       builder: (_) => _AuthDialog(backend: widget.backend),
     );
+  }
+
+  Future<void> _backupQuestions() async {
+    final shouldContinue = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Back up to Google Drive?'),
+        content: const Text(
+          'Kankor Pro will create or replace its question-bank backup in your '
+          'private app data folder. It cannot browse your other Drive files. '
+          'Google will ask you to approve this access before the first backup.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: violet),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (shouldContinue != true || !mounted) return;
+
+    setState(() => _backingUp = true);
+    try {
+      final questions = <String, List<QuizQuestion>>{};
+      if (widget.backend.isConfigured) {
+        for (final subject in studySubjects) {
+          questions[subject.name] =
+              await widget.backend.listQuestions(subject.name);
+        }
+      } else {
+        questions.addAll({
+          for (final entry in widget.questions.entries)
+            entry.key: List<QuizQuestion>.of(entry.value),
+        });
+      }
+      await widget.driveBackup.backupQuestions(questions);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Question bank backed up to Drive.')),
+        );
+      }
+    } on DriveBackupException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } on FirebaseBackendException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _backingUp = false);
+    }
   }
 
   @override
@@ -237,6 +309,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     style: TextStyle(color: muted, fontSize: 12)),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.cloud_upload_outlined, color: violet),
+            title: const Text(
+              'Google Drive backup',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            subtitle: const Text(
+              'Save the current question bank in your private Drive app data.',
+            ),
+            trailing: _backingUp
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.chevron_right_rounded, color: muted),
+            onTap: _backingUp ? null : _backupQuestions,
           ),
         ),
         const SizedBox(height: 12),
