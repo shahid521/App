@@ -4,9 +4,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag, for example v1.0.0"
+        required: false
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -29,3 +34,19 @@ jobs:
         with:
           name: kankor-pro-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish GitHub release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release_tag must use the vMAJOR.MINOR.PATCH format (for example v1.0.0)." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" \
+            build/app/outputs/flutter-apk/app-release.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Kankor Pro $RELEASE_TAG" \
+            --notes "Android release with the Kankor Pro launcher icon, quiz UI, profile, rankings, and admin question manager. Firebase is optional and is not preconfigured; follow the repository README to connect a Firebase project. This APK is debug-signed for testing."
