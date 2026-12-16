@@ -19,8 +19,9 @@ The Android Gradle project is included. Flutter writes the machine-specific
 
 ## Download a release APK
 
-Every push to `main` and manual run of the **Android APK** workflow builds a
-release APK and uploads it as the `kankor-pro-release-apk` workflow artifact.
+Pushes to `main` trigger the **Android APK** workflow (subject to repository
+Actions approval settings); manual runs are also supported. Successful builds
+upload the APK as the `kankor-pro-release-apk` workflow artifact.
 Open [the workflow runs](https://github.com/shahid521/App/actions/workflows/android-apk.yml),
 select a successful run, and download the artifact. You can also build locally:
 
