@@ -53,7 +53,14 @@ class QuizQuestion {
 
   QuizQuestion localized(String language) {
     final translation = translations[language];
-    if (translation == null) return this;
+    if (translation == null ||
+        translation.topic.trim().isEmpty ||
+        translation.prompt.trim().isEmpty ||
+        translation.answers.length != 4 ||
+        translation.answers.any((answer) => answer.trim().isEmpty) ||
+        translation.explanation.trim().isEmpty) {
+      return this;
+    }
     return copyWith(
       topic: translation.topic,
       prompt: translation.prompt,

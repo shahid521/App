@@ -10,14 +10,14 @@ void main() {
           id: 'q1',
           topic: 'Algebra',
           prompt: 'What is 2 + 2?',
-          answers: ['3', '4'],
+          answers: ['3', '4', '5', '6'],
           correctIndex: 1,
           explanation: 'Add the two numbers.',
           translations: {
             'fa': QuestionTranslation(
               topic: 'جبر',
               prompt: 'حاصل ۲ + ۲ چیست؟',
-              answers: ['۳', '۴'],
+              answers: ['۳', '۴', '۵', '۶'],
               explanation: '۲ + ۲ برابر با ۴ است.',
             ),
           },
@@ -33,14 +33,14 @@ void main() {
         'id': 'q1',
         'topic': 'Algebra',
         'prompt': 'What is 2 + 2?',
-        'answers': ['3', '4'],
+        'answers': ['3', '4', '5', '6'],
         'correctIndex': 1,
         'explanation': 'Add the two numbers.',
         'translations': {
           'fa': {
             'topic': 'جبر',
             'prompt': 'حاصل ۲ + ۲ چیست؟',
-            'answers': ['۳', '۴'],
+            'answers': ['۳', '۴', '۵', '۶'],
             'explanation': '۲ + ۲ برابر با ۴ است.',
           },
         },
@@ -52,14 +52,14 @@ void main() {
     const question = QuizQuestion(
       topic: 'Algebra',
       prompt: 'What is 2 + 2?',
-      answers: ['3', '4'],
+      answers: ['3', '4', '5', '6'],
       correctIndex: 1,
       explanation: 'Add the two numbers.',
       translations: {
         'ps': QuestionTranslation(
           topic: 'الجبر',
           prompt: '۲ + ۲ څو کېږي؟',
-          answers: ['۳', '۴'],
+          answers: ['۳', '۴', '۵', '۶'],
           explanation: '۲ او ۲ جمع کړئ.',
         ),
       },
@@ -67,6 +67,26 @@ void main() {
 
     expect(question.localized('ps').prompt, '۲ + ۲ څو کېږي؟');
     expect(question.localized('ps').correctIndex, 1);
+    expect(question.localized('fa').prompt, question.prompt);
+  });
+
+  test('incomplete translation falls back to the base question', () {
+    const question = QuizQuestion(
+      topic: 'Algebra',
+      prompt: 'What is 2 + 2?',
+      answers: ['3', '4', '5', '6'],
+      correctIndex: 1,
+      explanation: 'Add the two numbers.',
+      translations: {
+        'fa': QuestionTranslation(
+          topic: 'جبر',
+          prompt: 'حاصل ۲ + ۲ چیست؟',
+          answers: ['۳', '۴'],
+          explanation: '۲ + ۲ برابر با ۴ است.',
+        ),
+      },
+    );
+
     expect(question.localized('fa').prompt, question.prompt);
   });
 }

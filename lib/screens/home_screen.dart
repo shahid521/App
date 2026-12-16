@@ -89,24 +89,36 @@ class HomeScreen extends StatelessWidget {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Choose question language'),
-          content: RadioGroup<String>(
-            groupValue: selectedLanguage,
-            onChanged: (value) {
-              if (value != null) {
-                setDialogState(() => selectedLanguage = value);
-              }
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final entry in _questionLanguages.entries)
-                  RadioListTile<String>(
-                    value: entry.key,
-                    title: Text(entry.value),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-              ],
-            ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioGroup<String>(
+                groupValue: selectedLanguage,
+                onChanged: (value) {
+                  if (value != null) {
+                    setDialogState(() => selectedLanguage = value);
+                  }
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final entry in _questionLanguages.entries)
+                      RadioListTile<String>(
+                        value: entry.key,
+                        title: Text(entry.value),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                  ],
+                ),
+              ),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Missing translations use English.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
           ),
           actions: [
             TextButton(
